@@ -82,7 +82,9 @@ export function allowedCatalogDocument(retailer: CatalogRetailer, raw: string, k
   } catch { return false; }
 }
 function makeLeaflet(retailer: CatalogRetailer, title: string, url: string, validFrom: string | null, validTo: string | null, today: string, cover: string | null = null, kind: "pdf" | "viewer" = "pdf"): CatalogLeaflet | null {
-  if (!active(validFrom, validTo, today) || !allowedCatalogDocument(retailer,url,kind)) return null;
+  const futureLimit = new Date(today + "T00:00:00Z"); futureLimit.setUTCDate(futureLimit.getUTCDate()+7);
+  const upcoming = retailer === "globus" && !!validFrom && !!validTo && today < validFrom && validFrom <= futureLimit.toISOString().slice(0,10) && validFrom <= validTo;
+  if ((!active(validFrom, validTo, today) && !upcoming) || !allowedCatalogDocument(retailer,url,kind)) return null;
   const source = new URL(url); source.hash = "";
   // Content-disposition changes must not create another document for the same PDF.
   source.searchParams.delete("response-content-disposition");
@@ -124,7 +126,9 @@ export function parseStructuredCatalog(retailer: "albert" | "tesco" | "globus", 
     }
     // Keep the newest main edition; older regional/extended editions must not flood the catalog.
     out.sort((a,b) => b.validFrom.localeCompare(a.validFrom));
-    return out.filter(x => x.validFrom === out[0]?.validFrom).slice(0,4);
+    const current = out.filter(x => x.validFrom <= today);
+    const upcoming = out.filter(x => x.validFrom > today);
+    return [...current.filter(x=>x.validFrom===current[0]?.validFrom).slice(0,4), ...upcoming.filter(x=>x.validFrom===upcoming[0]?.validFrom).slice(0,4)];
   }
   for (const row of structuredRows(html)) {
     if (retailer === "albert") {
@@ -202,13 +206,15 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
         // The branch's official reader exposes its first page as an image.
         // Only associate it with the exact PDF asset advertised on that page.
         try {
-          const detail = await readText("https://www.globus.cz/brno/letaky/aktualni",fetchImpl);
+          for (const edition of ["aktualni","budouci"]) {
+          const detail = await readText("https://www.globus.cz/brno/letaky/"+edition,fetchImpl).catch(()=> "");
           const pdfLinks = [...detail.matchAll(/https:\/\/gapi\.globus\.cz\/OnlineAsset\/3\/asset\?assetID=([a-f0-9-]{36})/gi)];
           const cover = [...detail.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).map(tag=>/\bsrc=["'](https:\/\/action-offers\.globus\.cz\/[^"'<> ]+)["']/i.exec(tag)?.[1]).find(Boolean);
           const firstPdf = pdfLinks[0]?.[1]?.toLowerCase();
           if (cover && firstPdf) {
             const exact = result.leaflets.find(l=>new URL(l.sourceUrl).searchParams.get("assetID")?.toLowerCase()===firstPdf);
-            if (exact) exact.coverUrl = cover.replace(/&amp;/g,"&");
+            if (exact && pdfLinks.every(p=>p[1].toLowerCase()===firstPdf)) exact.coverUrl = cover.replace(/&amp;/g,"&");
+          }
           }
         } catch { /* Keep existing PDF cover generation as fallback. */ }
       }
