@@ -193,9 +193,54 @@ export async function boundedBytes(response: Response, limit: number): Promise<U
   const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; } return bytes;
 }
 async function readText(url: string, fetchImpl: typeof fetch): Promise<string> { return new TextDecoder().decode(await boundedBytes(await readCatalogSource(url,fetchImpl),MAX_HTML_BYTES)); }
+
+/** Parse the branch's actual reader, not unrelated offers embedded in its payload. */
+export function parseGlobusReader(html: string, today: string, edition: "aktualni" | "budouci"): CatalogLeaflet | null {
+  const visible = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi," ").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/\s+/g," ");
+  const range = /Platný\s+od\s+(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(?:(20\d{2})\s*)?do\s+(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(20\d{2})/i.exec(visible);
+  if (!range) return null;
+  const validity = catalogValidity(range[1]+"."+range[2]+". "+(range[3]??"")+" do "+range[4]+"."+range[5]+". "+range[6]);
+  if (!validity || (edition==="aktualni" ? !active(validity.validFrom,validity.validTo,today) : !upcomingEdition(validity.validFrom,validity.validTo,today))) return null;
+  const anchors = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
+  const download = anchors.find(a=>/Stáhnout\s+v\s+PDF/i.test(a[2].replace(/<[^>]+>/g," ").replace(/\s+/g," ")));
+  const pdf = download && /\bhref\s*=\s*["']([^"']+)["']/i.exec(download[1])?.[1];
+  if (!pdf) return null;
+  const source = decode(pdf);
+  if (!allowedCatalogDocument("globus",source)) return null;
+  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
+  let cover: string | null = null;
+  for (const [tag] of imgs) {
+    if (!/\balt\s*=\s*["'][^"']*Akční leták/i.test(tag)) continue;
+    const urls = [...tag.matchAll(/https:\/\/action-offers\.globus\.cz\/[^"'<> ,\s]+/gi)];
+    for (const [raw] of urls) {
+      try { const u = new URL(decode(raw)); if (u.protocol==="https:" && u.hostname==="action-offers.globus.cz" && !u.username && !u.password && !u.port && /\.(jpg|jpeg|png|webp)$/i.test(u.pathname)) { cover=u.href; break; } } catch {}
+    }
+    if (cover) break;
+  }
+  return makeLeaflet("globus","Globus Brno akční leták "+cs(validity.validFrom)+"–"+cs(validity.validTo),source,validity.validFrom,validity.validTo,today,cover);
+}
+
 export async function collectPublicCatalog(retailer: CatalogRetailer, options: { fetchImpl?: typeof fetch; today?: string } = {}): Promise<CatalogResult> {
   const fetchImpl = options.fetchImpl ?? fetch, today = options.today ?? todayPrague();
   const result: CatalogResult = { retailer, sourceUrl: CATALOG_SOURCE_URLS[retailer], checkedAt: new Date().toISOString(), status: "no_current_leaflet", leaflets: [], errors: [] };
+  if (retailer === "globus") {
+    const rows: CatalogLeaflet[] = [];
+    for (const edition of ["aktualni","budouci"] as const) {
+      try {
+        const detail = await readText("https://www.globus.cz/brno/letaky/"+edition,fetchImpl);
+        const leaflet = parseGlobusReader(detail,today,edition);
+        if (leaflet) rows.push(leaflet);
+        else result.errors.push("globus_"+edition+": reader_validity_or_pdf_missing");
+      } catch(error) { result.errors.push("globus_"+edition+": "+(error instanceof Error?error.message:"source_failed")); }
+    }
+    try {
+      const generic = parseStructuredCatalog("globus",await readText(result.sourceUrl,fetchImpl),today);
+      for (const leaflet of generic) if (!rows.some(x=>x.internalLeafletKey===leaflet.internalLeafletKey)) rows.push(leaflet);
+    } catch(error) { result.errors.push("globus_catalog: "+(error instanceof Error?error.message:"source_failed")); }
+    result.leaflets = selectEditions(rows,today);
+    result.status = rows.length ? "ready" : "error";
+    return result;
+  }
   try {
     let html: string;
     try { html = await readText(result.sourceUrl,fetchImpl); }
@@ -205,26 +250,9 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
       html = await readText(result.sourceUrl + "?sort=saving",fetchImpl);
     }
     if (retailer === "lidl" || retailer === "kaufland") result.leaflets = parseSchwarzCatalog(retailer,JSON.parse(html),today);
-    else if (retailer === "albert" || retailer === "tesco" || retailer === "globus") {
-      const recognized = retailer === "globus" ? html.includes("pdfAsset") : structuredRows(html).length > 0;
-      if (!recognized) throw new Error("catalog_metadata_not_found");
+    else if (retailer === "albert" || retailer === "tesco") {
+      if (!structuredRows(html).length) throw new Error("catalog_metadata_not_found");
       result.leaflets = parseStructuredCatalog(retailer,html,today);
-      if (retailer === "globus" && result.leaflets.length) {
-        // The branch's official reader exposes its first page as an image.
-        // Only associate it with the exact PDF asset advertised on that page.
-        try {
-          for (const edition of ["aktualni","budouci"]) {
-          const detail = await readText("https://www.globus.cz/brno/letaky/"+edition,fetchImpl).catch(()=> "");
-          const pdfLinks = [...detail.matchAll(/https:\/\/gapi\.globus\.cz\/OnlineAsset\/3\/asset\?assetID=([a-f0-9-]{36})/gi)];
-          const cover = [...detail.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).map(tag=>/\bsrc=["'](https:\/\/action-offers\.globus\.cz\/[^"'<> ]+)["']/i.exec(tag)?.[1]).find(Boolean);
-          const firstPdf = pdfLinks[0]?.[1]?.toLowerCase();
-          if (cover && firstPdf) {
-            const exact = result.leaflets.find(l=>new URL(l.sourceUrl).searchParams.get("assetID")?.toLowerCase()===firstPdf);
-            if (exact && pdfLinks.every(p=>p[1].toLowerCase()===firstPdf)) exact.coverUrl = cover.replace(/&amp;/g,"&");
-          }
-          }
-        } catch { /* Keep existing PDF cover generation as fallback. */ }
-      }
     }
     else {
       const assets = discoverLeafletAssets(html,result.sourceUrl,retailer).filter(asset => {
