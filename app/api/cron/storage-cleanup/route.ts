@@ -35,6 +35,31 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Supabase admin is not configured" }, { status: 503 });
   }
 
+  const today = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const {data: expired,error: expiredError} = await supabase.from("leaflet_documents").select("id,storage_bucket,storage_path,cover_storage_path").lt("valid_to",today).eq("storage_bucket",PDF_INTAKE_BUCKET).limit(100);
+  if(expiredError) return NextResponse.json({ok:false,error:"expired_lookup_failed"},{status:500});
+  let expiredRemoved=0;
+  for(const doc of expired ?? []) {
+    const paths = [...new Set([doc.storage_path,doc.cover_storage_path].filter((p):p is string => typeof p==="string" && p.length>0 && !p.includes("://") && !p.startsWith("/")))];
+    let safe=true;
+    for(const path of paths){
+      // Protect all other document references, including undated and future records.
+      const [a,b,c,d] = await Promise.all([
+        supabase.from("leaflet_documents").select("id").eq("storage_bucket",PDF_INTAKE_BUCKET).eq("storage_path",path).neq("id",doc.id).limit(1),
+        supabase.from("leaflet_documents").select("id").eq("storage_bucket",PDF_INTAKE_BUCKET).eq("cover_storage_path",path).neq("id",doc.id).limit(1),
+        supabase.from("leaflet_pdf_intake").select("id").eq("pdf_storage_path",path).limit(1),
+        supabase.from("leaflet_pdf_pages").select("page_id").eq("image_storage_path",path).limit(1)
+      ]);
+      if([a,b,c,d].some(r=>r.error || (r.data?.length ?? 0)>0)){safe=false;break;}
+    }
+    if(!safe) continue;
+    if(paths.length){
+      const removed=await supabase.storage.from(PDF_INTAKE_BUCKET).remove(paths);
+      if(removed.error) continue;
+    }
+    const deleted=await supabase.from("leaflet_documents").delete().eq("id",doc.id).lt("valid_to",today);
+    if(!deleted.error) expiredRemoved++;
+  }
   const cutoff = new Date(Date.now() - MIN_AGE_MS).toISOString();
 
   const { data: candidates, error: candidateError } = await supabase
@@ -55,7 +80,7 @@ export async function GET(req: NextRequest) {
   const rows = (candidates ?? []).filter((row) => row.page_id && row.image_storage_path);
   if (!rows.length) {
     console.info("[storage-cleanup] complete", { candidates: 0, protected: 0, deleted: 0 });
-    return NextResponse.json({ ok: true, candidates: 0, protected: 0, deleted: 0 });
+    return NextResponse.json({ ok: true, candidates: 0, protected: 0, deleted: 0, expiredRemoved });
   }
 
   const pageIds = rows.map((row) => String(row.page_id));
@@ -105,6 +130,7 @@ export async function GET(req: NextRequest) {
   const result = {
     ok: errors.length === 0,
     cutoff,
+    expiredRemoved,
     candidates: rows.length,
     protected: protectedIds.size,
     deleted,
