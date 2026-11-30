@@ -213,7 +213,7 @@ export function parseGlobusReader(html: string, today: string, edition: "aktualn
     if (!/\balt\s*=\s*["'][^"']*Akční leták/i.test(tag)) continue;
     const urls = [...tag.matchAll(/https:\/\/action-offers\.globus\.cz\/[^"'<> ,\s]+/gi)];
     for (const [raw] of urls) {
-      try { const u = new URL(decode(raw)); if (u.protocol==="https:" && u.hostname==="action-offers.globus.cz" && !u.username && !u.password && !u.port && /\.(jpg|jpeg|png|webp)$/i.test(u.pathname)) { cover=u.href; break; } } catch {}
+      try { const u = new URL(decode(raw)); if (u.protocol==="https:" && u.hostname==="action-offers.globus.cz" && !u.username && !u.password && !u.port && (/\.(jpg|jpeg|png|webp)$/i.test(u.pathname) || /^\/[a-f0-9]{32}$/i.test(u.pathname))) { cover=u.href; break; } } catch {}
     }
     if (cover) break;
   }
@@ -247,7 +247,21 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
     catch (error) {
       if (retailer !== "tesco" || !(error instanceof Error) || !/^source_http_(403|429|5\d\d)$/.test(error.message)) throw error;
       // Alternate official public listing; do not use third-party copies.
-      html = await readText(result.sourceUrl + "?sort=saving",fetchImpl);
+      const alternatives = [
+        result.sourceUrl + "/tesco-hypermarket-brno-bohunice",
+        result.sourceUrl + "/tesco-supermarket-brno-julianov",
+      ];
+      const editions: CatalogLeaflet[] = [];
+      for (const url of alternatives) {
+        try {
+          const page = await readText(url,fetchImpl);
+          editions.push(...parseStructuredCatalog("tesco",page,today));
+        } catch (e) { result.errors.push("tesco_branch: "+(e instanceof Error ? e.message : "source_failed")); }
+      }
+      if (!editions.length) throw error;
+      result.leaflets = selectEditions(editions.filter((x,i,a)=>a.findIndex(y=>y.internalLeafletKey===x.internalLeafletKey)===i),today);
+      result.status = "ready";
+      return result;
     }
     if (retailer === "lidl" || retailer === "kaufland") result.leaflets = parseSchwarzCatalog(retailer,JSON.parse(html),today);
     else if (retailer === "albert" || retailer === "tesco") {
