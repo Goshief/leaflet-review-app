@@ -29,7 +29,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
           const {error: coverError} = await client.storage.from("leaflet-intake").upload(path,preview.jpeg,{contentType:"image/jpeg",upsert:true});
           if (coverError) throw new Error("cover_upload_failed");
           coverPath = path;
-        } catch { outcome.errors.push(`${leaflet.retailerId}: cover_generation_failed`); }
+        } catch (error) { outcome.errors.push(`${leaflet.retailerId}: cover_generation_failed: ${error instanceof Error ? error.message.slice(0,200) : "unknown"}`); }
       }
       const row = {
         retailer_id: leaflet.retailerId, internal_leaflet_key: leaflet.internalLeafletKey,
