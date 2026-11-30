@@ -186,12 +186,32 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
   const fetchImpl = options.fetchImpl ?? fetch, today = options.today ?? todayPrague();
   const result: CatalogResult = { retailer, sourceUrl: CATALOG_SOURCE_URLS[retailer], checkedAt: new Date().toISOString(), status: "no_current_leaflet", leaflets: [], errors: [] };
   try {
-    const html = await readText(result.sourceUrl,fetchImpl);
+    let html: string;
+    try { html = await readText(result.sourceUrl,fetchImpl); }
+    catch (error) {
+      if (retailer !== "tesco" || !(error instanceof Error) || !/^source_http_(403|429|5\d\d)$/.test(error.message)) throw error;
+      // Alternate official public listing; do not use third-party copies.
+      html = await readText(result.sourceUrl + "?sort=saving",fetchImpl);
+    }
     if (retailer === "lidl" || retailer === "kaufland") result.leaflets = parseSchwarzCatalog(retailer,JSON.parse(html),today);
     else if (retailer === "albert" || retailer === "tesco" || retailer === "globus") {
       const recognized = retailer === "globus" ? html.includes("pdfAsset") : structuredRows(html).length > 0;
       if (!recognized) throw new Error("catalog_metadata_not_found");
       result.leaflets = parseStructuredCatalog(retailer,html,today);
+      if (retailer === "globus" && result.leaflets.length) {
+        // The branch's official reader exposes its first page as an image.
+        // Only associate it with the exact PDF asset advertised on that page.
+        try {
+          const detail = await readText("https://www.globus.cz/brno/letaky/aktualni",fetchImpl);
+          const pdfLinks = [...detail.matchAll(/https:\/\/gapi\.globus\.cz\/OnlineAsset\/3\/asset\?assetID=([a-f0-9-]{36})/gi)];
+          const cover = [...detail.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).map(tag=>/\bsrc=["'](https:\/\/action-offers\.globus\.cz\/[^"'<> ]+)["']/i.exec(tag)?.[1]).find(Boolean);
+          const firstPdf = pdfLinks[0]?.[1]?.toLowerCase();
+          if (cover && firstPdf) {
+            const exact = result.leaflets.find(l=>new URL(l.sourceUrl).searchParams.get("assetID")?.toLowerCase()===firstPdf);
+            if (exact) exact.coverUrl = cover.replace(/&amp;/g,"&");
+          }
+        } catch { /* Keep existing PDF cover generation as fallback. */ }
+      }
     }
     else {
       const assets = discoverLeafletAssets(html,result.sourceUrl,retailer).filter(asset => {
