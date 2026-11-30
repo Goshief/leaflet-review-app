@@ -70,6 +70,13 @@ export function catalogValidity(label: string, yearHint?: string): { validFrom: 
   return validFrom && validTo && validFrom <= validTo ? { validFrom, validTo } : null;
 }
 function active(from: string | null, to: string | null, today: string): boolean { return !!from && !!to && from <= today && today <= to && from <= to; }
+function upcomingEdition(from: string | null, to: string | null, today: string): boolean {
+  const limit = new Date(today + "T00:00:00Z"); limit.setUTCDate(limit.getUTCDate()+7);
+  return !!from && !!to && today < from && from <= limit.toISOString().slice(0,10) && from <= to;
+}
+function selectEditions(rows: CatalogLeaflet[], today: string): CatalogLeaflet[] {
+  return [...rows.filter(x=>x.validFrom<=today).slice(0,4), ...rows.filter(x=>x.validFrom>today).slice(0,4)];
+}
 export function allowedCatalogDocument(retailer: CatalogRetailer, raw: string, kind: "pdf" | "viewer" = "pdf"): boolean {
   try {
     const u = new URL(raw);
@@ -82,8 +89,7 @@ export function allowedCatalogDocument(retailer: CatalogRetailer, raw: string, k
   } catch { return false; }
 }
 function makeLeaflet(retailer: CatalogRetailer, title: string, url: string, validFrom: string | null, validTo: string | null, today: string, cover: string | null = null, kind: "pdf" | "viewer" = "pdf"): CatalogLeaflet | null {
-  const futureLimit = new Date(today + "T00:00:00Z"); futureLimit.setUTCDate(futureLimit.getUTCDate()+7);
-  const upcoming = retailer === "globus" && !!validFrom && !!validTo && today < validFrom && validFrom <= futureLimit.toISOString().slice(0,10) && validFrom <= validTo;
+  const upcoming = upcomingEdition(validFrom, validTo, today);
   if ((!active(validFrom, validTo, today) && !upcoming) || !allowedCatalogDocument(retailer,url,kind)) return null;
   const source = new URL(url); source.hash = "";
   // Content-disposition changes must not create another document for the same PDF.
@@ -143,7 +149,7 @@ export function parseStructuredCatalog(retailer: "albert" | "tesco" | "globus", 
       add(makeLeaflet(retailer,`Tesco ${row.type === "HM" ? "hypermarket" : "supermarket"} akční leták ${cs(from)}–${cs(to)}`,text(row.leafletUrl),from,to,today,cover));
     }
   }
-  return out.slice(0,4);
+  return selectEditions(out,today);
 }
 export function parseSchwarzCatalog(retailer: "lidl" | "kaufland", payload: unknown, today: string): CatalogLeaflet[] {
   const out: CatalogLeaflet[] = [];
@@ -152,17 +158,18 @@ export function parseSchwarzCatalog(retailer: "lidl" | "kaufland", payload: unkn
     if (!node || typeof node !== "object") return;
     const row = node as Record<string,unknown>;
     if (!row.pdfUrl && !row.hiResPdfUrl) { Object.values(row).forEach(walk); return; }
-    if (row.isActive === false) return;
+    // An upcoming edition may be marked inactive until its start date.
     const label = `${text(row.name)} ${text(row.title)}`;
     if (retailer === "lidl" && !/akcni letak/.test(normalized(label))) return;
     if (retailer === "kaufland" && /wrapper/i.test(text(row.flyerUrlAbsolute))) return;
     const range = catalogValidity(label);
     const from = range?.validFrom ?? day(row.offerStartDate), to = range?.validTo ?? day(row.offerEndDate);
+    if (row.isActive === false && !upcomingEdition(from,to,today)) return;
     const title = retailer === "kaufland" ? `Kaufland ${/hyper/i.test(text(row.flyerUrlAbsolute)) ? "hypermarket" : "akční leták"} ${text(row.title)}` : label;
     const leaflet = makeLeaflet(retailer,title,text(row.pdfUrl)||text(row.hiResPdfUrl),from,to,today,text(row.publicThumbnail)||text(row.thumbnailUrl)||null);
     if (leaflet && !out.some(x => x.internalLeafletKey === leaflet.internalLeafletKey)) out.push(leaflet);
   }
-  walk(payload); return out.slice(0,4);
+  walk(payload); return selectEditions(out,today);
 }
 export async function readCatalogSource(url: string, fetchImpl: typeof fetch = fetch, limit = MAX_HTML_BYTES): Promise<Response> {
   let target = new URL(url);
@@ -226,7 +233,7 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
         if (retailer === "penny") return allowedCatalogDocument(retailer,asset.url,"viewer");
         if (retailer === "rossmann") return allowedCatalogDocument(retailer,asset.url);
         return url.hostname === "letak.tetadrogerie.cz" && /\/teta-letak-[\w-]+\//.test(url.pathname);
-      }).slice(0,2);
+      }).slice(0,12);
       if (!assets.length) throw new Error("leaflet_candidates_not_found");
       for (const asset of assets) {
         try {
@@ -234,7 +241,7 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
           const yearHint = /(?:^|\/)(?:\d{2})_(?:\d{2})_(20\d{2})_/.exec(new URL(asset.url).pathname)?.[1];
           const validity = catalogValidity(disposition + " " + asset.label,yearHint);
           if (!validity) { result.errors.push("offer_validity_not_found"); continue; }
-          if (!active(validity.validFrom,validity.validTo,today)) continue;
+          if (!active(validity.validFrom,validity.validTo,today) && !upcomingEdition(validity.validFrom,validity.validTo,today)) continue;
           let sourceUrl = asset.url;
           if (retailer === "teta") {
             const viewer = await readText(asset.url,fetchImpl);
@@ -248,6 +255,7 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
         } catch(error) { result.errors.push(error instanceof Error ? error.message : "source_failed"); }
       }
     }
+    result.leaflets = selectEditions(result.leaflets.filter((x,i,a)=>a.findIndex(y=>y.internalLeafletKey===x.internalLeafletKey)===i),today);
     result.status = result.leaflets.length ? "ready" : result.errors.length ? "error" : "no_current_leaflet";
   } catch (error) { result.status = "error"; result.errors.push(error instanceof Error ? error.message : "source_failed"); }
   return result;
