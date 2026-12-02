@@ -16,7 +16,7 @@
     },
     {
       "path": "/api/cron/sync-leaflet-catalog/billa",
-      "schedule": "29 7 * * *"
+      "schedule": "0 5 * * *"
     },
     {
       "path": "/api/cron/sync-leaflet-catalog/albert",
