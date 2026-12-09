@@ -103,10 +103,10 @@ export async function renderPdfCover(bytes: Uint8Array): Promise<{ jpeg: Uint8Ar
   try {
     const page = await doc.getPage(1);
     const original = page.getViewport({ scale: 1 });
-    const scale = Math.min(1, 720 / Math.max(original.width, original.height));
+    const scale = Math.min(1, Math.min(240 / original.width, 360 / original.height));
     const viewport = page.getViewport({ scale });
     const canvas = createCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height)));
     await page.render({ canvasContext: canvas.getContext("2d") as never, viewport }).promise;
-    return { jpeg: new Uint8Array(canvas.toBuffer("image/jpeg", 85)), pageCount: doc.numPages };
+    return { jpeg: new Uint8Array(canvas.toBuffer("image/jpeg", 65)), pageCount: doc.numPages };
   } finally { await doc.destroy(); }
 }
