@@ -17,7 +17,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
       let pageCount = existing?.page_count ?? null;
       // Generate a small local cover once, outside Cloudflare and public requests.
       // Albert's official covers can fail in the browser; replace those with local JPEGs.
-      const needsCover = !coverPath || (leaflet.retailerId === "albert" && /^https:\/\//i.test(coverPath));
+      const needsCover = !coverPath || /^https:\/\//i.test(coverPath);
       if (leaflet.kind === "pdf" && needsCover) {
         try {
           const pdfBytes = await boundedBytes(await readCatalogSource(leaflet.sourceUrl,fetchImpl,MAX_CATALOG_PDF_BYTES),MAX_CATALOG_PDF_BYTES);
