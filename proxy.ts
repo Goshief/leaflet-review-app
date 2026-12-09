@@ -15,6 +15,8 @@ export async function proxy(request: NextRequest) {
         { status: 401 }
       );
     }
+    // Authenticated cron calls must not enter browser session middleware.
+    return NextResponse.next();
   }
 
   return await updateSession(request);
