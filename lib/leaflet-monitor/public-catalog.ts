@@ -173,9 +173,10 @@ export function parseSchwarzCatalog(retailer: "lidl" | "kaufland", payload: unkn
 }
 export async function readCatalogSource(url: string, fetchImpl: typeof fetch = fetch, limit = MAX_HTML_BYTES): Promise<Response> {
   let target = new URL(url);
+  const timeout = limit === MAX_CATALOG_PDF_BYTES ? 55_000 : 25_000;
   for (let redirects = 0; redirects < 4; redirects++) {
     if (target.protocol !== "https:" || !SOURCE_HOSTS.has(target.hostname) || target.username || target.password || target.port) throw new Error("untrusted_source");
-    const response = await fetchImpl(target.toString(), { redirect: "manual", signal: AbortSignal.timeout(25000), headers: { "user-agent": "SetrikLeafletCatalog/2.0", accept: "text/html,application/json,application/pdf" } });
+    const response = await fetchImpl(target.toString(), { redirect: "manual", signal: AbortSignal.timeout(timeout), headers: { "user-agent": "SetrikLeafletCatalog/2.0", accept: "text/html,application/json,application/pdf" } });
     if ([301,302,303,307,308].includes(response.status)) {
       const location = response.headers.get("location"); await response.body?.cancel();
       if (!location) throw new Error("redirect_without_location"); target = new URL(location,target); continue;
