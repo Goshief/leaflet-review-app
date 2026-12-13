@@ -292,7 +292,7 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
             if (!pdf) throw new Error("pdf_not_found"); sourceUrl = pdf;
           }
           const kind = retailer === "penny" ? "viewer" : "pdf";
-          const cover = retailer === "penny" ? new URL("files/assets/cover300.jpg",asset.url).toString() : null;
+          const cover = retailer === "penny" ? new URL(new URL(asset.url).pathname.replace(/\/$/, "") + "/files/assets/cover300.jpg", asset.url).toString() : null;
           const leaflet = makeLeaflet(retailer,`${retailer.toUpperCase()} akční leták ${cs(validity.validFrom)}–${cs(validity.validTo)}`,sourceUrl,validity.validFrom,validity.validTo,today,cover,kind);
           if (leaflet) result.leaflets.push(leaflet);
         } catch(error) { result.errors.push(error instanceof Error ? error.message : "source_failed"); }
