@@ -25,3 +25,16 @@ for (const pair of [
 const page = textItemsToOcrWords([...cream,major,minor,...butter.slice(0,2),item("a",0,0,5),item("b",5,0,5)]);
 assert.ok(pdfTextLayerLooksUsable(page.words));
 assert.ok(page.text.includes("19, 90"));
+
+import { recoverBlocks } from "../lib/leaflet-review/vision-recovery.ts";
+const block = {block_id:"b",bbox:{x:100,y:100,width:200,height:300},
+  product_name:"Olma",brand:null,price_sale:19.9,price_standard:null,price_loyalty:null,
+  price_without_loyalty:null,pack_text:"200 g",evidence_text:"Olma 200 g 19,90",confidence:0.9};
+const vision = {page_no:1,coordinate_system:"normalized_0_1000_top_left" as const,
+  model:"fixture",blocks:[block,block,{...block,confidence:0.2,bbox:{...block.bbox,x:500}}]};
+const validity={from:null,to:null};
+const recovered=recoverBlocks(vision,[10,20,510,1020],[],validity);
+assert.equal(recovered.length,1);
+assert.deepEqual(recovered[0]?.source_bbox,{x:60,y:620,width:100,height:300});
+assert.equal(recovered[0]?.status,"quarantine");
+assert.equal(recoverBlocks(vision,[10,20,510,1020],[recovered[0]!.source_bbox],validity).length,0);
