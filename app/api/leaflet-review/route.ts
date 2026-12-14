@@ -277,7 +277,7 @@ export async function POST(req: NextRequest) {
       });
       if (mapped.rawRows.length !== 1) return NextResponse.json({ ok: false, error: "Položka nesplňuje povinná pole pro ostrý zápis." }, { status: 409 });
 
-      const { data: raw, error: re } = await s.from("offers_raw").insert(mapped.rawRows[0]).select("id").single();
+      const { data: raw, error: re } = await s.from("offers_raw").insert({ ...mapped.rawRows[0], leaflet_id: item.leaflet_id }).select("id").single();
       if (re) throw new Error(re.message);
       const { data, error } = await s.from("leaflet_item_candidates").update({ status: "approved", approved_offer_id: raw.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).select("*").single();
       if (error) throw new Error(error.message);
