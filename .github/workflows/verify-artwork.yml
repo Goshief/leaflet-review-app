@@ -1,0 +1,38 @@
+name: Lidl PDF renderer verification
+on:
+  pull_request:
+    branches: [codex/lidl-pdfium-render]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import {renderReaderPages} from './lib/pdf/render-pages-node.ts'
+          import {pdfBytes} from './lib/leaflet-review/lidl-download.ts'
+          import {createCanvas,loadImage} from '@napi-rs/canvas'
+          const data=await pdfBytes("https://assets.leaflets.schwarz/leaflets/pdfs/01a25efb-ec32-7974-a754-fa9f54239d92/Akcni-letak-OD-PONDELI-14-12-16-12-2026-00.pdf")
+          await renderReaderPages(data,60,new Set([1,2,60]),async(n,bytes)=>{
+            const img=await loadImage(bytes)
+            console.log("Rendered",n,img.width,img.height,bytes.length)
+            if(n===1){
+              const ctx=createCanvas(390,652).getContext('2d')
+              ctx.drawImage(img,0,0,390,652)
+              const pixels=ctx.getImageData(270,110,90,95).data
+              let white=0
+              for(let i=0;i<pixels.length;i+=4) if(Math.min(pixels[i],pixels[i+1],pixels[i+2])>235)white++
+              console.log('White pixels in damaged region:',white,'of 8550')
+              if(white>4000)throw Error('opaque patch')
+            }
+          })
+          JS
