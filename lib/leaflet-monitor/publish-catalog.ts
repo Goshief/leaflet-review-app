@@ -9,7 +9,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
   for (const leaflet of result.leaflets) {
     try {
       if (!allowedCatalogDocument(leaflet.retailerId,leaflet.sourceUrl,leaflet.kind)) throw new Error("untrusted_document");
-      const {data: existing, error: lookupError} = await client.from("leaflet_documents").select("id,storage_path,cover_storage_path,page_count").eq("internal_leaflet_key",leaflet.internalLeafletKey).maybeSingle();
+      const {data: existing, error: lookupError} = await client.from("leaflet_documents").select("id,storage_path,cover_storage_path,page_count,valid_to,approved_count").eq("internal_leaflet_key",leaflet.internalLeafletKey).maybeSingle();
       if (lookupError) throw new Error(`document_lookup: ${lookupError.message}`);
       // Keep legacy archived paths intact for manual review, but never archive new PDFs.
       const storagePath = existing?.storage_path ?? leaflet.storagePath.replace("/catalog-","/remote-catalog-");
@@ -38,7 +38,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
         retailer_id: leaflet.retailerId, internal_leaflet_key: leaflet.internalLeafletKey,
         storage_bucket: "leaflet-intake", storage_path: storagePath, filename: leaflet.filename,
         source_url: leaflet.sourceUrl, cover_storage_path: coverPath, ...(pageCount ? {page_count:pageCount} : {}),
-        valid_from: leaflet.validFrom, valid_to: leaflet.validTo,
+        valid_from: leaflet.validFrom, valid_to: leaflet.retailerId==="lidl" && existing?.approved_count && existing.valid_to && leaflet.validTo && existing.valid_to>leaflet.validTo ? existing.valid_to : leaflet.validTo,
         ...(!existing ? { processing_status: "downloaded", notification_status: "disabled" } : {}),
       };
       const {error} = existing
