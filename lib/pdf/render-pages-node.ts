@@ -111,22 +111,31 @@ export async function renderPdfCover(bytes: Uint8Array): Promise<{ jpeg: Uint8Ar
   } finally { await doc.destroy(); }
 }
 
-// Render a single page at a time; never keep the entire rasterized issue in memory.
-export async function renderReaderPages(bytes:Uint8Array, count:number, pending:Set<number>,
+// PDFium preserves the transparent product artwork found on Lidl covers.
+export async function renderReaderPages(bytes:Uint8Array,count:number,pending:Set<number>,
   save:(page:number,jpeg:Uint8Array)=>Promise<void>){
-  const doc=await loadPdfDocument(bytes);
+  const {PDFiumLibrary}=await import("@hyzyla/pdfium");
+  const lib=await PDFiumLibrary.init();
   try{
-    if(doc.numPages!==count) throw new Error("Page count changed");
-    for(const n of pending){
-      const page=await doc.getPage(n);
-      try{
-        const base=page.getViewport({scale:1});
-        if(page.rotate!==0 || base.viewBox[0]!==0 || base.viewBox[1]!==0) throw new Error("Unsupported page geometry");
-        const viewport=page.getViewport({scale:Math.min(2,2048/Math.max(base.width,base.height))});
-        const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
-        await page.render({canvasContext:canvas.getContext("2d") as never,viewport}).promise;
-        await save(n,new Uint8Array(canvas.toBuffer("image/jpeg",85)));
-      } finally {page.cleanup();}
-    }
-  }finally{await doc.destroy();}
+    const doc=await lib.loadDocument(Buffer.from(bytes));
+    try{
+      if(doc.getPageCount()!==count)throw new Error("Page count changed");
+      let n=0;
+      for(const page of doc.pages()){
+        n++;
+        if(!pending.has(n))continue;
+        const size=page.getSize();
+        if(size.width>1100||size.height>1400)throw new Error("Oversized PDF page");
+        const image=await page.render({scale:2,render:async ({width,height,data})=>{
+          const canvas=createCanvas(width,height);
+          const ctx=canvas.getContext("2d");
+          const pixels=ctx.createImageData(width,height);
+          pixels.data.set(data);
+          ctx.putImageData(pixels,0,0);
+          return canvas.toBuffer("image/jpeg",85);
+        }});
+        await save(n,new Uint8Array(image.data));
+      }
+    }finally{doc.destroy();}
+  }finally{lib.destroy();}
 }
