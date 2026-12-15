@@ -124,8 +124,8 @@ export async function renderReaderPages(bytes:Uint8Array,count:number,pending:Se
       for(const page of doc.pages()){
         n++;
         if(!pending.has(n))continue;
-        const size=page.getSize();
-        if(size.width>1100||size.height>1400)throw new Error("Oversized PDF page");
+        const size=page.getOriginalSize();
+        if(size.originalWidth>1100||size.originalHeight>1400)throw new Error("Oversized PDF page");
         const image=await page.render({scale:2,render:async ({width,height,data})=>{
           const canvas=createCanvas(width,height);
           const ctx=canvas.getContext("2d");
