@@ -110,3 +110,23 @@ export async function renderPdfCover(bytes: Uint8Array): Promise<{ jpeg: Uint8Ar
     return { jpeg: new Uint8Array(canvas.toBuffer("image/jpeg", 65)), pageCount: doc.numPages };
   } finally { await doc.destroy(); }
 }
+
+// Render a single page at a time; never keep the entire rasterized issue in memory.
+export async function renderReaderPages(bytes:Uint8Array, count:number, pending:Set<number>,
+  save:(page:number,jpeg:Uint8Array)=>Promise<void>){
+  const doc=await loadPdfDocument(bytes);
+  try{
+    if(doc.numPages!==count) throw new Error("Page count changed");
+    for(const n of pending){
+      const page=await doc.getPage(n);
+      try{
+        const base=page.getViewport({scale:1});
+        if(page.rotate!==0 || base.viewBox[0]!==0 || base.viewBox[1]!==0) throw new Error("Unsupported page geometry");
+        const viewport=page.getViewport({scale:Math.min(2,2048/Math.max(base.width,base.height))});
+        const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
+        await page.render({canvasContext:canvas.getContext("2d") as never,viewport}).promise;
+        await save(n,new Uint8Array(canvas.toBuffer("image/jpeg",85)));
+      } finally {page.cleanup();}
+    }
+  }finally{await doc.destroy();}
+}
