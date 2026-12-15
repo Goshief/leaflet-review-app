@@ -24,7 +24,7 @@ export async function GET(request:Request){
     try{
       const count=Number(row.page_count);
       if(!Number.isInteger(count)||count<1||count>250)continue;
-      const folder="lidl/reader-v1/"+row.id;
+      const folder="lidl/reader-v2/"+row.id;
       const files=await bucket.list(folder,{limit:300});
       if(files.error)throw files.error;
       const existing=new Set(files.data.map(f=>f.name));
