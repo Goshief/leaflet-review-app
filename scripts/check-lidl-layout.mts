@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { textItemsToOcrWords } from "../lib/pdf/text-words.ts";
-import { lidlLayout } from "../lib/leaflet-review/lidl-layout.ts";
+import { lidlLayout, reviewLidlPage } from "../lib/leaflet-review/lidl-layout.ts";
 import { extractLeafletCandidates } from "../lib/leaflet-review/extractor.ts";
 
 // Local regression for the supplied Czech Lidl 14–16 December 2026 issue.
@@ -19,6 +19,13 @@ try {
     const {words}=textItemsToOcrWords((await page.getTextContent()).items);
     const layout=lidlLayout(words,n,{from:null,to:null});
     const rows=layout ?? extractLeafletCandidates(words,{pageNo:n,validFrom:null,validTo:null});
+    reviewLidlPage(words,rows,n,{from:"2026-12-14",to:"2026-12-16"},!layout);
+    assert.equal(new Set(rows.map(r=>r.candidate_key)).size,rows.length);
+    if(n===6) assert.equal(rows[0]?.item_valid_to,"2026-12-24");
+    if(n===10) assert.ok(rows.every(r=>r.status==="quarantine" && r.item_valid_to==="2026-12-20"));
+    if(n===24) assert.equal(rows[0]?.pack_qty,8);
+    if(n===37) assert.ok(rows.some(r=>r.price_sale===2799 && r.status==="quarantine"));
+    if(n===59) assert.equal(rows.length,0);
     if(layout) matched++;
     total+=rows.length;
     if(!rows.length) empty.push(n);
