@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/cron/lidl-pages", "schedule": "48 12 * * *" },
+    { "path": "/api/cron/lidl-pages", "schedule": "0 13 * * *" },
     { "path": "/api/cron/review-lidl", "schedule": "32 7 * * *" },
     {
       "path": "/api/cron/sync-leaflet-catalog/kaufland",

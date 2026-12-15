@@ -48,11 +48,13 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   outputFileTracingRoot: path.resolve(__dirname),
-  serverExternalPackages: ["tesseract.js", "pdfjs-dist", "pg", "@napi-rs/canvas"],
+  serverExternalPackages: ["@hyzyla/pdfium", "tesseract.js", "pdfjs-dist", "pg", "@napi-rs/canvas"],
   // pdfjs-dist and tesseract.js load worker/runtime files dynamically on Node.
   // Vercel tracing cannot discover those relative runtime requires reliably,
   // so include them explicitly in every serverless OCR route that uses them.
   outputFileTracingIncludes: {
+    "/api/cron/lidl-pages": ["./node_modules/@hyzyla/pdfium/**/*"],
+    "/api/cron/review-lidl": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs","./node_modules/pdfjs-dist/legacy/build/pdf.mjs"],
     "/api/cron/sync-leaflet-catalog/*": [
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
       "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
