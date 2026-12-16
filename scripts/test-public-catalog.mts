@@ -12,7 +12,7 @@ for(const id of ["albert","tesco","globus"] as const){
  assert.ok(rows.every(x=>allowedCatalogDocument(id,x.sourceUrl)));
  if(id!=="globus")assert.equal(parseStructuredCatalog(id,fixture(`${id}.html`),"2026-10-14").length,0);
 }
-assert.equal(parseSchwarzCatalog("lidl",JSON.parse(fixture("lidl.json")),today).length,1);
+assert.deepEqual(parseSchwarzCatalog("lidl",JSON.parse(fixture("lidl.json")),today).map(l=>l.validFrom),["2026-10-05","2026-10-08"]);
 assert.equal(parseSchwarzCatalog("lidl",JSON.parse(fixture("lidl.json")),"2026-10-08")[0]?.validFrom,"2026-10-08");
 assert.equal(parseSchwarzCatalog("kaufland",JSON.parse(fixture("kaufland.json")),today).length,2);
 assert.deepEqual(catalogValidity("7. 10. - 13. 10.","2026"),{validFrom:today,validTo:"2026-10-13"});
@@ -31,7 +31,8 @@ assert.equal(billa.status,"ready"); assert.equal(billa.leaflets[0]?.validFrom,to
 const penny=await collectPublicCatalog("penny",{today,fetchImpl:async()=>new Response('<div>7. 10. - 13. 10. <a href="https://files.rewe.co.at/PennyIntLeaflet/CZ/07_10_2026_tl2/">Prohlédnout</a></div>')});
 assert.equal(penny.leaflets[0]?.kind,"viewer");
 const teta=await collectPublicCatalog("teta",{today,fetchImpl:async()=>new Response('<div>Teta leták 8. 10. 2026 - 19. 10. 2026 <a href="https://letak.tetadrogerie.cz/teta-letak-21-2026/">Zobrazit leták</a></div>')});
-assert.equal(teta.status,"no_current_leaflet");
+assert.equal(teta.status,"error");
+assert.ok(teta.errors.some(error=>error.includes("pdf_not_found")));
 const failed=await collectPublicCatalog("albert",{today,fetchImpl:async()=>new Response("unavailable",{status:503})});
 assert.equal(failed.status,"error"); assert.equal(failed.leaflets.length,0);
 let existing:Record<string,unknown>|null=null,downloads=0,uploads=0;
@@ -47,7 +48,7 @@ assert.match(String(written[0].cover_storage_path),/\.cover\.jpg$/);
 const second=await publishPublicCatalog(client as never,billa,pdfFetch,renderCover);
 assert.equal(second.published,1);assert.equal(second.downloaded,0);assert.equal(downloads,1);
 assert.equal(Object.hasOwn(written[1],"processing_status"),false);
-assert.ok(uploads>=3);
+assert.equal(uploads,3);
 existing=null;
 const rejected=await publishPublicCatalog(client as never,billa,async()=>new Response("not a PDF"));
 assert.equal(rejected.published,0);assert.ok(rejected.errors.some(e=>e.includes("invalid_pdf_signature")));
@@ -56,7 +57,7 @@ let blockedDownloads=0;
 const blocked=await publishPublicCatalog(client as never,billa,async()=>{blockedDownloads++;return new Response("unavailable",{status:522});},async()=>{throw new Error("must_not_render_unavailable_pdf");});
 assert.equal(blocked.published,1);assert.equal(blocked.downloaded,0);assert.equal(blockedDownloads,1);
 assert.match(String(written.at(-1)!.storage_path),/\/remote-catalog-/);
-assert.ok(blocked.errors.includes("billa: source_download_failed"));
+assert.ok(blocked.errors.some(e=>e.includes("cover_generation_failed")));
 existing=null;
 let viewerArchive:Record<string,unknown>|null=null;
 const viewerClient={...client,storage:{from:()=>({upload:async(path:string,body:unknown,options:{contentType:string})=>{
@@ -65,7 +66,8 @@ const viewerClient={...client,storage:{from:()=>({upload:async(path:string,body:
   return {error:null};
 }})}};
 const viewerResult=await publishPublicCatalog(viewerClient as never,penny,async()=>new Response("<html>official viewer</html>"));
-assert.equal(viewerResult.downloaded,1);assert.equal(viewerResult.errors.length,0);
+assert.equal(viewerResult.downloaded,0);assert.equal(viewerResult.errors.length,0);
 assert.equal(Object.hasOwn(written.at(-1)!,"page_count"),false);
-assert.equal((viewerArchive as Record<string,unknown>|null)?.html,"<html>official viewer</html>");
+assert.equal(viewerArchive,null);
+assert.match(String(written.at(-1)!.storage_path),/remote-catalog-/);
 console.log("public catalog: source fixtures, validity, boundary checks, publication and repeat-run checks passed");

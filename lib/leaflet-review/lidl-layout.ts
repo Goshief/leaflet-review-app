@@ -42,7 +42,7 @@ export function lidlLayout(words:OcrWord[],page:number,dates:{from:string|null;t
       w.y<last.y && w.y>=Math.max(last.y-61,a.y-2) && !prices.includes(w)).sort((l,r)=>r.y-l.y);
     const multiLine=detail.find(w=>/^\d+\s*[x×]\s*\d+(?:[.,]\d+)?\s*(kg|g|ml|l|ks)\b/i.test(w.text));
     const multi=multiLine?.text.match(/^(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|ks)\b/i);
-    const packLine=detail.find(w=>/^(?:cena za )?\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|ks)\b/i.test(w.text) && !/^[^,]*=/.test(w.text));
+    const packLine=detail.find(w=>/^(?:cena za |pozdní sběr,\s*)?\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|ks)\b/i.test(w.text) && !/^[^,]*=/.test(w.text));
     const pack=packLine?.text.match(/(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|ks)\b/i);
     const piece=detail.find(w=>/^kus$/i.test(w.text));
     const club=words.find(w=>/^S Lidl Plus$/i.test(w.text) && Math.abs(w.x-a.x)<10 && w.y>a.y && w.y-a.y<1.8*a.h);
@@ -121,5 +121,96 @@ export function reviewLidlPage(words:OcrWord[], rows:ExtractedCandidate[], page:
       extractor_version:"lidl-unmatched-v1",confidence:0.1,status:"quarantine",
       review_reason:"Cena bez spolehlivě přiřazeného výrobku. Ověř v PDF."});
   }
+  if(fallback)recoverCaptions(words,rows);
   return rows;
+}
+
+
+// Match stacked non-food captions to their price. Require mutual uniqueness,
+// including when two products on one page have exactly the same price.
+function recoverCaptions(words:OcrWord[], rows:ExtractedCandidate[]) {
+  const labels=words.filter(w=>((w.h>=12.5&&w.h<=14.2)||(w.h>=20&&w.h<=21.5))&&/\p{L}/u.test(w.text));
+  const blocks=labels.filter(w=>/^[\p{Lu}][\p{Lu}0-9-]{3,}(?:[ /]+[\p{Lu}]{2,})*$/u.test(w.text)).map(brand=>{
+    const lines=[brand];
+    for(let i=0;i<4;i++){
+      const last=lines[lines.length-1]!;
+      const next=labels.filter(w=>Math.abs(w.x-brand.x)<2 && last.y-w.y>0.85*brand.h && last.y-w.y<1.32*brand.h && Math.abs(w.h-brand.h)<1);
+      if(next.length!==1||/^(?:Kč|Super cena|Lidl Plus|\d+ bodů)/i.test(next[0]!.text))break;
+      lines.push(next[0]!);
+    }
+    return {brand,lines};
+  }).filter(b=>b.lines.length>1);
+  if(!blocks.length || (blocks.length===1 && blocks[0]!.brand.h<20))return;
+  const prices=words.filter(w=>w.h>=35&&/^\d{1,5}[.,](?:\d{2}|-)\**$/.test(w.text.normalize("NFKC")));
+  if(prices.length!==blocks.length)return;
+  const links=prices.map(p=>blocks.filter(({brand:b,lines})=>{
+    const dy=b.y-p.y, dx=b.x-p.x;
+    const above=Math.abs(dx)<6 && dy>p.h && dy<=p.h*5.7 &&
+      lines.at(-1)!.y>p.y+p.h && !prices.some(q=>q!==p&&Math.abs(q.x-p.x)<8&&q.y>p.y&&q.y<b.y);
+    const right=dx>=p.w-3 && dx<=p.w+55 && dy>=-6 && dy<1.6*p.h;
+    const left=dx<0&&dx>=-165&&Math.abs(dy)<1.5*p.h&&
+      lines.every(w=>w.x+w.w<p.x+12);
+    return above||right||left;
+  }));
+  // Propagate forced assignments only. A cycle means more than one
+  // plausible placement. Never choose by price, input order or brand alone.
+  const assigned=new Set<typeof blocks[number]>();
+  const resolved=new Set<number>();
+  for(;;){
+    let progress=false;
+    for(const [index,list] of links.entries()){
+      if(resolved.has(index))continue;
+      const available=list.filter(b=>!assigned.has(b));
+      if(!available.length)return;
+      if(available.length!==1)continue;
+      links[index]=available;
+      assigned.add(available[0]!);
+      resolved.add(index);
+      progress=true;
+    }
+    if(!progress)break;
+  }
+  if(resolved.size!==prices.length)return;
+  for(const [i,p] of prices.entries()){
+    const candidates=links[i]!;
+    if(candidates.length!==1)continue;
+    const block=candidates[0]!;
+    if(links.filter(list=>list.includes(block)).length!==1)continue;
+    const owners=rows.filter(row=>{
+      const ev=row.field_evidence.price_sale as {bbox?:{x:number;y:number}}|undefined;
+      const b=ev?.bbox;
+      return b&&Math.abs(b.x-p.x)<4&&Math.abs(b.y-p.y)<4&&
+        row.price_sale===amount({...p,text:p.text.replace(/\*+$/,"")});
+    });
+    if(owners.length!==1)continue;
+    const row=owners[0]!;
+    if(row.status!=="quarantine")continue;
+    const name=block.lines.map(w=>w.text).join(" ");
+    const club=words.filter(w=>/^S Lidl Plus$/i.test(w.text.trim()) &&
+      Math.abs(w.x-p.x)<8 && w.y-p.y>p.h && w.y-p.y<1.4*p.h);
+    const regular=words.filter(w=>w.h<0.35*p.h && /^\d+[.,](?:\d{2}|-)$/.test(w.text) &&
+      Math.abs(w.y-p.y-p.h)<6 && w.x>p.x+p.w*0.72 && w.x<p.x+p.w+20 && amount(w)>amount(p));
+    const box=area([...block.lines,p,...club,...(club.length===1&&regular.length===1?regular:[])]);
+    if(prices.some(q=>q!==p&&q.x+q.w/2>box.x&&q.x+q.w/2<box.x+box.width&&
+      q.y+q.h/2>box.y&&q.y+q.h/2<box.y+box.height))continue;
+    if(club.length===1){
+      row.loyalty_required=true;
+      row.price_loyalty=row.price_sale;
+      row.promo_label=club[0]!.text;
+      row.field_evidence.price_loyalty=evidence(p.text,[p,...club]);
+      if(regular.length===1){
+        row.price_without_loyalty=amount(regular[0]!);
+        row.field_evidence.price_without_loyalty=evidence(regular[0]!.text,regular);
+      }
+    }
+    row.product_name=name;
+    row.brand=block.brand.text;
+    row.source_bbox=box;
+    row.source_text=name+" "+p.text;
+    row.field_evidence.product_name=evidence(name,block.lines);
+    row.field_evidence.brand=evidence(block.brand.text,[block.brand]);
+    row.extraction_payload.layout="lidl-caption-v1";
+    row.confidence=0.45;
+    row.review_reason="Název podle polohy popisku. Ponecháno v karanténě pro ověření podmínek.";
+  }
 }

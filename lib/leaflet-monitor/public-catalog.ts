@@ -105,13 +105,24 @@ function structuredRows(html: string): Record<string, unknown>[] {
     if (!node || typeof node !== "object" || depth > 30) return;
     if (Array.isArray(node)) { node.forEach(v => walk(v,depth+1)); return; }
     const row = node as Record<string, unknown>;
-    if (row.__typename === "Leaflet") rows.push(row);
+    if (row.__typename === "Leaflet" || (row.country==="cz" && typeof row.leafletUrl==="string" && row.validFrom && row.validTo && ["HM","SM"].includes(String(row.type)))) rows.push(row);
     Object.values(row).forEach(v => walk(v,depth+1));
   }
   for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
     try { walk(JSON.parse(match[1])); } catch { /* Non-JSON scripts are not executed. */ }
   }
   return rows;
+}
+function globusCover(values:unknown[]):string|null {
+  for(const raw of values){
+    if(typeof raw!=="string")continue;
+    try{
+      const url=new URL(raw);
+      if(url.origin==="https://action-offers.globus.cz" && !url.username && !url.password &&
+        (/^\/[a-f0-9]{32}$/i.test(url.pathname)||/\.(?:png|webp|jpe?g)$/i.test(url.pathname)))return url.href;
+    } catch { /* A missing cover does not invalidate a PDF. */ }
+  }
+  return null;
 }
 export function parseStructuredCatalog(retailer: "albert" | "tesco" | "globus", html: string, today: string): CatalogLeaflet[] {
   const out: CatalogLeaflet[] = [];
@@ -127,7 +138,7 @@ export function parseStructuredCatalog(retailer: "albert" | "tesco" | "globus", 
         const read = (key: string) => typeof row[key] === "number" ? values[row[key] as number] : row[key];
         if (read("offerType") !== "MainFlyer") continue;
         const from = day(read("validFrom")), to = day(read("validTo"));
-        add(makeLeaflet(retailer,`Globus akční leták ${cs(from)}–${cs(to)}`,text(read("pdfAsset")),from,to,today));
+        add(makeLeaflet(retailer,`Globus akční leták ${cs(from)}–${cs(to)}`,text(read("pdfAsset")),from,to,today,globusCover([read("coverUrl"),read("imageUrl"),read("coverAsset"),read("previewUrl")])));
       }
     }
     // Keep the newest main edition; older regional/extended editions must not flood the catalog.
@@ -244,9 +255,13 @@ export async function collectPublicCatalog(retailer: CatalogRetailer, options: {
   }
   try {
     let html: string;
-    try { html = await readText(result.sourceUrl,fetchImpl); }
+    try {
+      html = await readText(result.sourceUrl,fetchImpl);
+      if(retailer==="tesco" && !parseStructuredCatalog("tesco",html,today).length)
+        throw new Error("tesco_empty_listing");
+    }
     catch (error) {
-      if (retailer !== "tesco" || !(error instanceof Error) || !/^source_http_(403|429|5\d\d)$/.test(error.message)) throw error;
+      if (retailer !== "tesco" || !(error instanceof Error) || !/^(?:tesco_empty_listing|source_http_5\d\d)$/.test(error.message)) throw error;
       // Alternate official public listing; do not use third-party copies.
       const alternatives = [
         result.sourceUrl + "/tesco-hypermarket-brno-bohunice",
