@@ -22,6 +22,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
         try {
           const pdfBytes = await boundedBytes(await readCatalogSource(leaflet.sourceUrl,fetchImpl,MAX_CATALOG_PDF_BYTES),MAX_CATALOG_PDF_BYTES);
           if (new TextDecoder().decode(pdfBytes.slice(0,5)) !== "%PDF-") throw new Error("invalid_pdf_signature");
+          outcome.downloaded++;
           const preview = await renderCover(pdfBytes);
           pageCount = preview.pageCount;
           if (preview.jpeg.byteLength > 2 * 1024 * 1024) throw new Error("cover_too_large");
@@ -30,6 +31,7 @@ export async function publishPublicCatalog(client: SupabaseClient, result: Catal
           if (coverError) throw new Error("cover_upload_failed");
           coverPath = path;
         } catch (error) {
+          if(error instanceof Error && error.message==="invalid_pdf_signature")throw error;
           outcome.errors.push(`${leaflet.retailerId}: cover_generation_failed: ${error instanceof Error ? error.message.slice(0,200) : "unknown"}`);
           console.warn("[leaflet-cover] generation failed", leaflet.retailerId, error instanceof Error ? error.name : "unknown");
         }
