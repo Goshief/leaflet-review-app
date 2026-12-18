@@ -1,3 +1,4 @@
+import { prepareReaders } from "@/lib/pdf/reader-webp.mjs";
 import { collectPublicCatalog, isCatalogRetailer } from "@/lib/leaflet-monitor/public-catalog";
 import { publishPublicCatalog } from "@/lib/leaflet-monitor/publish-catalog";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -12,8 +13,10 @@ export async function GET(request: Request, {params}: {params:Promise<{retailer:
   const client = getSupabaseAdmin();
   if (!client) return Response.json({ok:false,error:"supabase_missing"},{status:503});
   try {
+    const stop=Date.now()+240000;
     const result = await collectPublicCatalog(retailer);
     const publication = await publishPublicCatalog(client,result);
+    await prepareReaders(client,retailer,stop).catch(()=>console.warn("reader fallback",retailer));
     const ok = result.status !== "error" && publication.published === result.leaflets.length && publication.errors.length === 0;
     return Response.json({ok,...result,publication},{status:ok?200:502});
   } catch { return Response.json({ok:false,retailer,error:"catalog_sync_failed"},{status:502}); }

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3001",
     "catalog:excel": "node --experimental-strip-types scripts/export-catalog-excel.mts",
-    "build": "next build",
+    "build": "node scripts/check-reader.mjs && next build && node lib/pdf/backfill-reader.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
