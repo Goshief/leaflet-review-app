@@ -1,3 +1,4 @@
+import { cleanupReader } from "@/lib/pdf/reader-webp.mjs";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { PDF_INTAKE_BUCKET } from "@/lib/leaflet-monitor/pdf-intake";
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
   }
 
   const today = new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  await cleanupReader(supabase,today).catch(()=>console.warn("reader cleanup failed"));
   const {data: expired,error: expiredError} = await supabase.from("leaflet_documents").select("id,storage_bucket,storage_path,cover_storage_path").lt("valid_to",today).eq("storage_bucket",PDF_INTAKE_BUCKET).limit(100);
   if(expiredError) return NextResponse.json({ok:false,error:"expired_lookup_failed"},{status:500});
   let expiredRemoved=0;
