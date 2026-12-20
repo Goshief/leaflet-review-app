@@ -22,10 +22,13 @@ if(process.env.VERCEL_ENV==="preview"){
  const response=await readCatalogSource(u,fetch,MAX_CATALOG_PDF_BYTES);
  const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
  const doc=await pdf.getDocument({data:bytes}).promise;
- const page=await doc.getPage(2);const {items}=await page.getTextContent();
+ const page=await doc.getPage(p===25?5:2);const {items}=await page.getTextContent();
  const words=items.filter(x=>x.str&&/\d/.test(x.str)&&!x.str.includes("%")&&x.str.length<12).map(x=>[x.str,Math.round(x.transform[4]),Math.round(x.transform[5]),Math.round(x.width),Math.round(x.height)]);
- console.log("Price sample",s,p,JSON.stringify(words.sort((a,b)=>b[4]-a[4]).slice(0,12)));
+ const ws=items.filter(x=>x.str?.trim()).map(x=>[x.str,Math.round(x.transform[4]),Math.round(x.transform[5]),Math.round(x.width),Math.round(x.height)]);
+ const anchor=words.filter(w=>/^\d+$/.test(w[0])).sort((a,b)=>b[4]-a[4])[0];
+ if(anchor)console.log("Price sample",s,p,JSON.stringify(ws.filter(w=>Math.abs(w[1]-anchor[1])<68&&Math.abs(w[2]-anchor[2])<36).slice(0,14)));
+ console.log("Price sample",s,p,JSON.stringify(ws.filter(w=>w[4]>10&&w[4]<22).slice(0,10)));
  await doc.destroy();
- } catch(e){console.log("Price sample error",s,e.name,e.message.slice(0,65))}
+ } catch(e){console.log("Price sample error",s,e.name,e.cause?.code,e.message.slice(0,65))}
  }));
 }
