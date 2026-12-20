@@ -11,30 +11,17 @@ registerHooks({resolve(specifier,ctx,next){
   return next(specifier,ctx);
 }});
 const {reviewNext}=await import("../lib/leaflet-review/catalog-queue.ts");
-const {collectPublicCatalog}=await import("../lib/leaflet-monitor/public-catalog.ts");
-const {publishPublicCatalog}=await import("../lib/leaflet-monitor/publish-catalog.ts");
-if(process.env.VERCEL_ENV==="preview"){
- const {readCatalogSource,boundedBytes,MAX_CATALOG_PDF_BYTES,allowedCatalogDocument}=await import("../lib/leaflet-monitor/public-catalog.ts");
- const pdf=await import("pdfjs-dist/legacy/build/pdf.mjs");
- await Promise.all([{"s":"globus","u":"https://gapi.globus.cz/OnlineAsset/3/asset?assetID=2d8f765c-fc03-4dae-89aa-b9211510b856","p":null},{"s":"rossmann","u":"https://www.rossmann.cz/obsah/-a108009--pdf-OsrQ2nqa/akcni-letak-ra51-2026-2?v=a536915","p":24},{"s":"tesco","u":"https://digitalcontent.api.tesco.com/v2/media/dotcom-cz/9914d22e-0ead-4af4-8816-3f714833f05f/20261209234443321_2026_P42_CZ_SM.pdf","p":16},{"s":"tesco","u":"https://digitalcontent.api.tesco.com/v2/media/dotcom-cz/328f6075-9fdb-45fc-a19e-c250e4891731/20261212062013371_2026_P42_CZ_HM-CHM.pdf","p":40},{"s":"teta","u":"https://liveecpaperdmp.blob.core.windows.net/cms/Catalogs/32737/32737/dRjDPc/teta-letak-25-komplet.pdf","p":25},{"s":"teta","u":"https://liveecpaperdmp.blob.core.windows.net/cms/Catalogs/32713/32713/maqlib/teta-duhova-26-26-posun-data-1.pdf","p":8}].map(async({s,u,p})=>{
- if(!allowedCatalogDocument(s,u))return;
- try {
- const response=await readCatalogSource(u,fetch,MAX_CATALOG_PDF_BYTES);
- const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
- const doc=await pdf.getDocument({data:bytes}).promise;
- const {joinPriceParts}=await import("../lib/leaflet-review/price-parts.ts");
- const {textItemsToOcrWords}=await import("../lib/pdf/text-words.ts");
- const {extractLeafletCandidates}=await import("../lib/leaflet-review/extractor.ts");
- let n=0,clean=0,first="";
- for(let i=1;i<=doc.numPages;i++){
- const page=await doc.getPage(i);const {items}=await page.getTextContent();
- const words=joinPriceParts(s,textItemsToOcrWords(items).words);
- const result=extractLeafletCandidates(words,{pageNo:i,validFrom:null,validTo:null});
- n+=result.length;clean+=result.filter(r=>r.status==="unreviewed").length;
- first ||=result.find(r=>r.status==="unreviewed")?.source_text||"";
+const env=process.env;
+if(env.VERCEL_ENV==="production" && env.VERCEL_GIT_COMMIT_REF==="main" &&
+ Date.now()<Date.parse("2026-12-20T23:00:00Z") && env.SUPABASE_SERVICE_ROLE_KEY && env.NEXT_PUBLIC_SUPABASE_URL){
+ const client=createClient(env.NEXT_PUBLIC_SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+ const stop=Date.now()+360000;
+ const targets=[{"id":"c850fa57-287d-4509-941d-c6d42a7a7b35","s":"rossmann","p":24,"processing_status":"ready_for_review"},{"id":"16c8b3c7-fd71-42d2-9291-f695462ae8ea","s":"tesco","p":16,"processing_status":"completed"},{"id":"aa69ed7b-b9b9-4a58-802f-c78b928cc3c8","s":"teta","p":8,"processing_status":"completed"},{"id":"3b414150-abb2-4b7e-a85f-9e8dfbafa154","s":"tesco","p":40,"processing_status":"downloaded"}];
+ for(const target of targets){
+   if(Date.now()>stop)break;
+   try{
+     const result=await reviewNext(client,target.s,{id:target.id,status:target.processing_status,pages:target.p});
+     console.log("Catalog review",target.s,JSON.stringify(result));
+   }catch{console.warn("Catalog review unavailable",target.s);}
  }
- console.log("Price sample",s,p,n,clean,first.slice(0,120));
- await doc.destroy();
- } catch(e){console.log("Price sample error",s,e.name,e.cause?.code,e.message.slice(0,65))}
- }));
 }

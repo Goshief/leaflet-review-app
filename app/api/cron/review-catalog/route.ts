@@ -3,6 +3,7 @@ import { CATALOG_RETAILERS } from "@/lib/leaflet-monitor/public-catalog";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
+export const preferredRegion = "fra1";
 export const maxDuration = 300;
 
 
