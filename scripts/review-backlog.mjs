@@ -22,12 +22,18 @@ if(process.env.VERCEL_ENV==="preview"){
  const response=await readCatalogSource(u,fetch,MAX_CATALOG_PDF_BYTES);
  const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
  const doc=await pdf.getDocument({data:bytes}).promise;
- const page=await doc.getPage(p===25?5:2);const {items}=await page.getTextContent();
- const words=items.filter(x=>x.str&&/\d/.test(x.str)&&!x.str.includes("%")&&x.str.length<12).map(x=>[x.str,Math.round(x.transform[4]),Math.round(x.transform[5]),Math.round(x.width),Math.round(x.height)]);
- const ws=items.filter(x=>x.str?.trim()).map(x=>[x.str,Math.round(x.transform[4]),Math.round(x.transform[5]),Math.round(x.width),Math.round(x.height)]);
- const anchor=words.filter(w=>/^\d+$/.test(w[0])).sort((a,b)=>b[4]-a[4])[0];
- if(anchor)console.log("Price sample",s,p,JSON.stringify(ws.filter(w=>Math.abs(w[1]-anchor[1])<68&&Math.abs(w[2]-anchor[2])<36).slice(0,14)));
- console.log("Price sample",s,p,JSON.stringify(ws.filter(w=>w[4]>10&&w[4]<22).slice(0,10)));
+ const {joinPriceParts}=await import("../lib/leaflet-review/price-parts.ts");
+ const {textItemsToOcrWords}=await import("../lib/pdf/text-words.ts");
+ const {extractLeafletCandidates}=await import("../lib/leaflet-review/extractor.ts");
+ let n=0,clean=0,first="";
+ for(let i=1;i<=doc.numPages;i++){
+ const page=await doc.getPage(i);const {items}=await page.getTextContent();
+ const words=joinPriceParts(s,textItemsToOcrWords(items).words);
+ const result=extractLeafletCandidates(words,{pageNo:i,validFrom:null,validTo:null});
+ n+=result.length;clean+=result.filter(r=>r.status==="unreviewed").length;
+ first ||=result.find(r=>r.status==="unreviewed")?.source_text||"";
+ }
+ console.log("Price sample",s,p,n,clean,first.slice(0,120));
  await doc.destroy();
  } catch(e){console.log("Price sample error",s,e.name,e.cause?.code,e.message.slice(0,65))}
  }));
