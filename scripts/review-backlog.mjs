@@ -13,21 +13,19 @@ registerHooks({resolve(specifier,ctx,next){
 const {reviewNext}=await import("../lib/leaflet-review/catalog-queue.ts");
 const {collectPublicCatalog}=await import("../lib/leaflet-monitor/public-catalog.ts");
 const {publishPublicCatalog}=await import("../lib/leaflet-monitor/publish-catalog.ts");
-const env=process.env;
-if(env.VERCEL_ENV==="production" && env.VERCEL_GIT_COMMIT_REF==="main" &&
- Date.now()<Date.parse("2026-12-20T23:00:00Z") && env.SUPABASE_SERVICE_ROLE_KEY && env.NEXT_PUBLIC_SUPABASE_URL){
- const client=createClient(env.NEXT_PUBLIC_SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
- const stop=Date.now()+360000;
- for(const store of ["rossmann","globus","teta","tesco","globus","globus","globus","globus"]){
-   if(Date.now()>stop)break;
-   try{
-     if(store==="tesco"){
-       const catalog=await collectPublicCatalog(store);
-       console.log("Catalog discovery",store,catalog.status,catalog.leaflets.length);
-       if(catalog.leaflets.length)await publishPublicCatalog(client,catalog);
-     }
-     const result=await reviewNext(client,store);
-     console.log("Catalog review",store,JSON.stringify(result));
-   }catch{console.warn("Catalog review unavailable",store);}
- }
+if(process.env.VERCEL_ENV==="preview"){
+ const {readCatalogSource,boundedBytes,MAX_CATALOG_PDF_BYTES,allowedCatalogDocument}=await import("../lib/leaflet-monitor/public-catalog.ts");
+ const pdf=await import("pdfjs-dist/legacy/build/pdf.mjs");
+ await Promise.all([{"s":"globus","u":"https://gapi.globus.cz/OnlineAsset/3/asset?assetID=2d8f765c-fc03-4dae-89aa-b9211510b856","p":null},{"s":"rossmann","u":"https://www.rossmann.cz/obsah/-a108009--pdf-OsrQ2nqa/akcni-letak-ra51-2026-2?v=a536915","p":24},{"s":"tesco","u":"https://digitalcontent.api.tesco.com/v2/media/dotcom-cz/9914d22e-0ead-4af4-8816-3f714833f05f/20261209234443321_2026_P42_CZ_SM.pdf","p":16},{"s":"tesco","u":"https://digitalcontent.api.tesco.com/v2/media/dotcom-cz/328f6075-9fdb-45fc-a19e-c250e4891731/20261212062013371_2026_P42_CZ_HM-CHM.pdf","p":40},{"s":"teta","u":"https://liveecpaperdmp.blob.core.windows.net/cms/Catalogs/32737/32737/dRjDPc/teta-letak-25-komplet.pdf","p":25},{"s":"teta","u":"https://liveecpaperdmp.blob.core.windows.net/cms/Catalogs/32713/32713/maqlib/teta-duhova-26-26-posun-data-1.pdf","p":8}].map(async({s,u,p})=>{
+ if(!allowedCatalogDocument(s,u))return;
+ try {
+ const response=await readCatalogSource(u,fetch,MAX_CATALOG_PDF_BYTES);
+ const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
+ const doc=await pdf.getDocument({data:bytes}).promise;
+ const page=await doc.getPage(2);const {items}=await page.getTextContent();
+ const words=items.filter(x=>x.str&&/\d/.test(x.str)&&!x.str.includes("%")&&x.str.length<12).map(x=>[x.str,Math.round(x.transform[4]),Math.round(x.transform[5]),Math.round(x.width),Math.round(x.height)]);
+ console.log("Price sample",s,p,JSON.stringify(words.sort((a,b)=>b[4]-a[4]).slice(0,12)));
+ await doc.destroy();
+ } catch(e){console.log("Price sample error",s,e.name,e.message.slice(0,65))}
+ }));
 }
