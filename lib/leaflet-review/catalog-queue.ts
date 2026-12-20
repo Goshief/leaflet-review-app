@@ -17,7 +17,7 @@ async function catalogBytes(store:CatalogRetailer,source:string){
 
 export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupabaseAdmin>>,retailer:CatalogRetailer,recovery?:{id:string;pages:number;status:string}){
   const stale=new Date(Date.now()-900000).toISOString();
-  const base=await supabase.from("leaflet_documents")
+  const base=supabase.from("leaflet_documents")
     .select("id,storage_bucket,storage_path,page_count,source_url,updated_at,processing_status,leaflet_item_candidates(count)")
     .eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake")
     .like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague());
