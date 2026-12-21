@@ -1,31 +1,23 @@
-// Read-only temporary preview probe. Official public Globus data, no images or DB.
 if(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="diagnostic/globus-official-data-20261221")process.exit(0);
-for(const source of ["https://www.globus.cz/brno/letaky/aktualni","https://www.globus.cz/brno/hypermarket/akcni-nabidka"]){
+const url="https://www.globus.cz/brno/hypermarket/akcni-nabidka";
+for(const page of [1,2]){
  try{
- const res=await fetch(source,{redirect:"error",signal:AbortSignal.timeout(25000),headers:{"user-agent":"SetrikLeafletCatalog/2.0",accept:"text/html"}});
- if(!res.ok)throw new Error("HTTP "+res.status);
- const html=await res.text();
- const report={source,bytes:html.length,headings:[...html.matchAll(/<h3\b[^>]*>([\s\S]*?)<\/h3>/gi)].slice(0,5).map(x=>x[1].replace(/<[^>]+>/g,"").trim().slice(0,100)),groups:[],keys:[]};
- for(const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
-  let values;try{values=JSON.parse(match[1]);}catch{continue;}
-  if(!Array.isArray(values))continue;
-  const groups=new Map();
-  for(const node of values){
-   if(!node||typeof node!=="object"||Array.isArray(node))continue;
-   const keys=Object.keys(node);
-   if(!keys.some(k=>/price|offerType|product|validFrom|validTo|promotion/i.test(k)))continue;
-   const key=keys.join(",");
-   const prev=groups.get(key)??{count:0,sample:{}};
-   prev.count++;
-   if(prev.count===1)for(const k of keys.filter(k=>/price|name|title|valid|offerType|productId|pageNo|pageNumber|shop|ean|id$/i.test(k)).slice(0,22)){
-    const value=typeof node[k]==="number"?values[node[k]]:node[k];
-    if(["string","number","boolean"].includes(typeof value)||value===null)prev.sample[k]=typeof value==="string"?value.slice(0,120):value;
-    else if(value&&typeof value==="object")prev.sample[k]=Object.keys(value).slice(0,15);
-   }
-   groups.set(key,prev);
-  }
-  report.groups.push(...[...groups.entries()].sort((a,b)=>b[1].count-a[1].count).slice(0,15).map(([keys,v])=>({keys,count:v.count,sample:v.sample})));
+ const source=page===1?url:url+"?page=2";
+ const r=await fetch(source,{redirect:"error",signal:AbortSignal.timeout(25000),headers:{"user-agent":"SetrikLeafletCatalog/2.0",accept:"text/html"}});
+ if(!r.ok)throw new Error("HTTP "+r.status);
+ const html=await r.text();
+ for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)){
+ let a;try{a=JSON.parse(m[1]);}catch{continue}
+ if(!Array.isArray(a))continue;
+ const products=a.filter(n=>n&&typeof n==="object"&&!Array.isArray(n)&&"calculatedPrice"in n&&"name"in n);
+ if(!products.length)continue;
+ const deref=x=>Number.isInteger(x)&&x>=0?a[x]:null;
+ const dec=(ref,depth=0,visited=new Set())=>{const x=deref(ref);if(depth>4||!x||typeof x!=="object")return x;if(visited.has(ref))return "[cycle]";const next=new Set([...visited,ref]);if(Array.isArray(x))return x.slice(0,8).map(v=>dec(v,depth+1,next));return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,dec(v,depth+1,next)]))};
+ console.log("GLOBUS_PAGE "+JSON.stringify({page,products:products.length,ids:products.map(p=>deref(p.vanr)),first:products.slice(0,3).map(p=>deref(p.name)),visibleCount:html.match(/Viděli jste.{0,220}/)?.[0]?.replace(/<[^>]+>/g," ").slice(0,140)}));
+ for(const [i,p] of products.slice(0,4).entries()){
+ const house=dec(p.productInHouse);const calc=dec(p.calculatedPrice);
+ console.log("GLOBUS_PRODUCT "+JSON.stringify({page,i,name:deref(p.name),id:deref(p.vanr),ean:dec(p.ean),brand:dec(p.brand),unit:deref(p.unitId),size:deref(p.unitAmount),sell:deref(p.sellUnitSizeText),houseKeys:house&&typeof house==="object"?Object.keys(house):null,house:Array.isArray(house)?house.slice(0,1):house,calc}).slice(0,1600));
  }
- console.log("GLOBUS_PUBLIC "+JSON.stringify(report));
- }catch(e){console.log("GLOBUS_PUBLIC "+JSON.stringify({source,error:String(e.message??e),cause:e.cause?.code??null}));}
+ }
+ }catch(e){console.log("GLOBUS_PAGE "+JSON.stringify({page,error:String(e.message??e)}))}
 }
