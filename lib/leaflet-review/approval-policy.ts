@@ -1,3 +1,18 @@
+/** Promotional labels and PDF footer fragments are not product names. */
+export function isNonProductName(value:unknown):boolean{
+ const name=String(value??"").replace(/\s+/g," ").trim();
+ return /^(?:pouze|jen|akce|akční cena|cena|výhodná cena|obsah masa|pultový prodej|na osobu\/den)[.!]?$/iu.test(name)
+ || /(?:^|\s)(?:cena\s+s\s+xtra|s\s+xtra\s+kartou|bez\s+xtra\s+karty|na\s+osobu\s*\/\s*den|kusů\s*\/\s*os\.?\s*\/\s*den|obsah\s+masa\s+pultový\s+prodej|akce\s+akce)(?:\s|$)/iu.test(name)
+ || /^(?:do\s+)?max\.?\s+\d+\s*(?:kusů|ks)(?:\s|\/|$)/iu.test(name);
+}
+/** Keep unresolved conditions visible; never infer a public price from a card-only label. */
+export function unresolvedPromotionReason(item:any):string|null{
+ const source=[item.source_text,item.promo_label,item.promo_condition].filter(x=>typeof x==="string").join(" | ");
+ if (/(?:^|\W)(?:cena\s+s\s+xtra|s\s+xtra\s+kartou|xtra\s+cena|clubcard\s+cena|cena\s+s\s+clubcard|s\s+clubcard|s\s+klubem|s\s+kartou|billa\s+klub)(?:\W|$)/iu.test(source)
+     && (item.price_loyalty==null||item.price_without_loyalty==null)) return "Zdroj obsahuje klubovou cenu bez doložené dvojice cen.";
+ if (/(?:při\s+koupi|při\s+nákupu)\s+(?:od\s+)?(?:[2-9]|[1-9]\d+)\s*(?:ks|kusů|balení)|(?:^|\s)\d+\s*\+\s*\d+(?:\s|$)|(?:druhý|další)\s+kus\s+zdarma/iu.test(source)) return "Zdroj obsahuje množstevní akci vyžadující samostatné zobrazení.";
+ return null;
+}
 export function isRegionalCatalog(doc:{internal_leaflet_key?:unknown;storage_path?:unknown}|null|undefined):boolean{
  return String(doc?.internal_leaflet_key??"").startsWith("globus:official-catalog:brno:")||String(doc?.storage_path??"").startsWith("globus/official-catalog-brno/");
 }
@@ -10,10 +25,12 @@ export function approvalBlock(item:any,doc:any,today:string):string|null{
  if(isRegionalCatalog(doc))return "Regionální nabídka Globus Brno: zveřejnění vyžaduje pobočkové filtrování na Šetříku.";
  if(!doc)return "Chybí zdrojový dokument.";
  const name=typeof item.product_name==="string"?item.product_name.trim():"";
+ if(isNonProductName(name))return "Název je reklamní text nebo podmínka akce.";
  if(name.length<3||!Number.isFinite(Number(item.price_sale))||Number(item.price_sale)<=0)return "Chybí doložený název nebo kladná hlavní cena.";
  const from=item.item_valid_from||item.leaflet_valid_from||doc.valid_from;
  const to=item.item_valid_to||item.leaflet_valid_to||doc.valid_to;
  if(!to||!/^\d{4}-\d{2}-\d{2}$/.test(to)||to<today||from&&(!/^\d{4}-\d{2}-\d{2}$/.test(from)||from>to))return "Nabídka nemá doloženou neukončenou platnost.";
+ const promoBlock=unresolvedPromotionReason(item);if(promoBlock)return promoBlock;
  if(publicSalePrice(item)==null)return "Je nutné doložit kladnou cenu bez karty.";
  if(item.price_loyalty!=null&&(!Number.isFinite(Number(item.price_loyalty))||Number(item.price_loyalty)<=0||Number(item.price_loyalty)>publicSalePrice(item)!))return "Klubová cena je neplatná nebo vyšší než cena bez karty.";
  if(item.minimum_quantity!=null&&Number(item.minimum_quantity)>1)return "Množstevní akce vyžaduje samostatný způsob zobrazení ceny.";
