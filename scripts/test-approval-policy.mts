@@ -23,3 +23,9 @@ for(const source_text of ["Jablka | CENA S XTRA | 19,90","Banány | Clubcard cen
 }
 assert.equal(approvalBlock({...item,source_text:"Banány | CENA S XTRA | 19,90",price_loyalty:19.9,price_without_loyalty:24.9},doc,"2026-12-21"),null);
 assert.equal(approvalBlock({...item,product_name:"Xtra čokoláda"},doc,"2026-12-21"),null);
+
+assert.ok(approvalBlock({...item,product_name:"Clubcard"},doc,"2026-12-21"));
+assert.ok(approvalBlock({...item,product_name:"\u0003Nečitelný"},doc,"2026-12-21"));
+assert.ok(approvalBlock({...item,product_name:"Zboží \\u0003 Název"},doc,"2026-12-21"));
+assert.ok(approvalBlock({...item,source_text:"Banány | Clubcard | cena | 19,90"},doc,"2026-12-21"));
+assert.ok(approvalBlock({...item,source_text:"Banány | s kuponem v aplikaci | 19,90",price_loyalty:19.9,price_without_loyalty:24.9},doc,"2026-12-21"));
