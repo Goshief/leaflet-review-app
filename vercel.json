@@ -2,8 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "crons": [
-    { "path": "/api/cron/review-catalog", "schedule": "15 10 * * *" },
-    { "path": "/api/cron/review-lidl", "schedule": "32 7 * * *" },
+    {
+      "path": "/api/cron/review-catalog",
+      "schedule": "15 10 * * *"
+    },
+    {
+      "path": "/api/cron/review-lidl",
+      "schedule": "32 7 * * *"
+    },
     {
       "path": "/api/cron/sync-leaflet-catalog/kaufland",
       "schedule": "13 7 * * *"
@@ -75,6 +81,42 @@
     {
       "path": "/api/cron/storage-cleanup",
       "schedule": "50 11 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/albert",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/billa",
+      "schedule": "6 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/globus",
+      "schedule": "12 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/kaufland",
+      "schedule": "18 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/lidl",
+      "schedule": "24 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/penny",
+      "schedule": "30 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/rossmann",
+      "schedule": "36 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/tesco",
+      "schedule": "42 13 * * *"
+    },
+    {
+      "path": "/api/cron/verify-leaflets/teta",
+      "schedule": "48 13 * * *"
     }
   ]
 }
