@@ -55,7 +55,7 @@ export default async function LeafletAdminPage() {
   const [docsRes, intakeRes] = await Promise.all([
     supabase
       .from("leaflet_documents")
-      .select("id,retailer_id,filename,source_url,valid_from,valid_to,page_count,processed_pages,candidate_count,unreviewed_count,approved_count,rejected_count,quarantine_count,cover_storage_path,storage_path,processing_status,created_at,updated_at")
+      .select("id,retailer_id,filename,source_url,valid_from,valid_to,page_count,processed_pages,candidate_count,unreviewed_count,approved_count,rejected_count,quarantine_count,cover_storage_path,storage_path,processing_status,processing_error,created_at,updated_at")
       .order("created_at", { ascending: false })
       .limit(500),
     supabase
@@ -81,14 +81,16 @@ export default async function LeafletAdminPage() {
     const pageReady = activeDocs.filter((row: any) => Number(row.page_count) > 0).length;
     const coverReady = activeDocs.filter((row: any) => Boolean(row.cover_storage_path)).length;
     const intakeFailed = latestIntake && String(latestIntake.status).includes("failed");
-    const status = activeDocs.length > 0 && pageReady === activeDocs.length && coverReady === activeDocs.length
+    const total=activeDocs.reduce((a,d)=>({pages:a.pages+Number(d.page_count??0),processed:a.processed+Number(d.processed_pages??0),candidates:a.candidates+Number(d.candidate_count??0),approved:a.approved+Number(d.approved_count??0),waiting:a.waiting+Number(d.unreviewed_count??0)+Number(d.quarantine_count??0)}),{pages:0,processed:0,candidates:0,approved:0,waiting:0});
+    const failed=activeDocs.some(d=>d.processing_status==="failed");
+    const status = !failed && activeDocs.length > 0 && pageReady === activeDocs.length && total.processed===total.pages && total.candidates>0 && total.waiting===0 && total.approved>0 && coverReady === activeDocs.length
       ? "OK"
-      : intakeFailed
+      : (failed||intakeFailed)
         ? "CHYBA"
         : activeDocs.length > 0
           ? "NEÚPLNÉ"
           : "BEZ AKTUÁLNÍHO";
-    return { id, name, retailerDocs, activeDocs, latestDoc, latestActiveDoc, latestIntake, pageReady, coverReady, status };
+    return { id, name, retailerDocs, activeDocs, latestDoc, latestActiveDoc, latestIntake, pageReady, coverReady, status,total };
   });
 
   const okCount = rows.filter((row) => row.status === "OK").length;
@@ -149,10 +151,11 @@ export default async function LeafletAdminPage() {
                       <>
                         <div className="font-bold">{processingLabel(row.latestActiveDoc.processing_status)}</div>
                         <div className="mt-1 text-xs text-slate-600">
-                          {row.latestActiveDoc.processed_pages ?? 0}/{row.latestActiveDoc.page_count ?? "?"} stran · {row.latestActiveDoc.candidate_count ?? 0} položek · {row.latestActiveDoc.unreviewed_count ?? 0} čeká na kontrolu
+                          {row.total.processed}/{row.total.pages || "?"} stran · {row.total.candidates} položek · {row.total.waiting} ke kontrole · {row.total.approved} schváleno (všechna aktivní vydání)
                         </div>
+                        {row.activeDocs.filter(d=>d.processing_error).map(d=><div key={d.id} className="mt-1 text-xs text-red-700">{d.filename}: {d.processing_error}</div>)}
                       </>
-                    ) : <span className="text-slate-500">Bez aktuálního PDF</span>}
+                    ) : <span className="text-slate-500">Bez aktuálního dokumentu</span>}
                     <Link href="/upload" className="mt-2 inline-block text-xs font-bold text-blue-700 underline">Otevřít zpracování</Link>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap">{fmt(row.latestIntake?.created_at)}</td>
@@ -167,7 +170,7 @@ export default async function LeafletAdminPage() {
 
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-black">Co znamená funkční stav</h2>
-          <p className="mt-2 text-sm text-slate-600">OK = existuje aktuálně platný dokument, má vyrenderované stránky a první stránku jako cover. CHYBA = poslední intake skončil chybou. NEÚPLNÉ = dokument existuje, ale chybí stránky nebo cover. BEZ AKTUÁLNÍHO = žádný dokument dnes nesplňuje platnost.</p>
+          <p className="mt-2 text-sm text-slate-600">OK = všechna aktuální vydání mají zpracované stránky, doložené schválené položky a nic nečeká na kontrolu. CHYBA = některé vydání má chybu zpracování. NEÚPLNÉ = zbývá zpracování, kontrola nebo cover. BEZ AKTUÁLNÍHO = žádný dokument dnes nesplňuje platnost.</p>
         </section>
       </div>
     </main>

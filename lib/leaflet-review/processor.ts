@@ -1,4 +1,5 @@
 import {canAppendEvidence,pageNeedsEvidence} from "./recovery-evidence";
+import {applyCandidateQuality} from "./quality-resolver";
 import {joinPriceParts} from "./price-parts";
 import { lidlLayout, reviewLidlPage } from "./lidl-layout";
 import { createHash } from "node:crypto";
@@ -60,6 +61,7 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
   let emptyKauflandPages:number[]=[];
   for(const pageNo of pages){if(pageNo<1||pageNo>doc.numPages)throw new Error(`Stránka musí být 1 až ${doc.numPages}.`);const state=stateByPage.get(pageNo) as any;await markPageStart(s,leaflet.id,pageNo,Number(state?.attempt_count||0));try{if(args.failPageForTest===pageNo)throw new Error("TEST_INJECTED_PAGE_FAILURE");const{data:existingBefore,error:existingError}=await s.from("leaflet_item_candidates").select("id,candidate_key,status,field_evidence,source_bbox,price_sale,price_loyalty,review_reason,reviewed_at").eq("leaflet_id",leaflet.id).eq("page_no",pageNo);if(existingError)throw new Error(`candidate lookup: ${existingError.message}`);const existing=existingBefore??[];if(args.fillEmptyPages && existing.length)throw new Error("Page changed while recovering");const page=await pageWords(doc,pageNo);page.words=joinPriceParts(args.retailer,page.words);const layout=args.retailer.toLowerCase()==="lidl" ? lidlLayout(page.words,pageNo,validity) : null;
     const extracted=layout ?? extractLeafletCandidates(page.words,{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer}).map(c=>applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c,brandAliases)),page.words));
+    if(args.retailer.toLowerCase()!=="lidl")for(let i=0;i<extracted.length;i++)extracted[i]=applyCandidateQuality(extracted[i]!);
     if(args.retailer.toLowerCase()==="lidl") reviewLidlPage(page.words,extracted,pageNo,validity,!layout);
     if(["tesco","teta","rossmann"].includes(args.retailer)){
       for(const row of extracted){
