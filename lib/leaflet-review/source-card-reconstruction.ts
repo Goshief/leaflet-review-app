@@ -37,7 +37,7 @@ function pack(s:string){
  return m?{qty:Number(m[1].replace(",",".")),unit:m[2].toLowerCase()}:null;
 }
 function quantity(q:number,u:string):[string,number]{return u==="kg"?["mass",q*1000]:u==="g"?["mass",q]:u==="l"?["volume",q*1000]:u==="ml"?["volume",q]:["count",q];}
-export type ReconstructedCard={name:string;price:number;packQty:number;packUnit:string;unitPrice:number;unitBasis:string;nameBox:Box;priceBox:Box;packBox:Box;unitBox:Box;sourceBox:Box;sourceText:string;variant?:string;jointPackUnit?:string;jointNamePack?:string};
+export type ReconstructedCard={name:string;price:number;packQty:number;packUnit:string;unitPrice:number;unitBasis:string;nameBox:Box;priceBox:Box;packBox:Box;unitBox:Box;sourceBox:Box;sourceText:string;variant?:string;jointPackUnit?:string;jointNamePack?:string;directBasis?:boolean;regularLabelBox?:Box;packLabel?:string;priceBasisCalculated?:boolean;dateScopeUnverified?:boolean};
 /**
  * Independent source-label reconstruction. Unit-price arithmetic links a printed
  * quantity to one sale-price anchor; a stacked name must align with the same label.
@@ -86,7 +86,50 @@ export function reconstructPrintedCards(words:OcrWord[],retailer:string):Reconst
   cards.push({name,price:a.value,packQty:p.qty,packUnit:p.unit,unitPrice:unit.value,unitBasis:unit.unit,nameBox,priceBox:a.box,packBox:pb,unitBox:u.box,sourceBox,sourceText:[name,p.run.text,variant,u.text,a.word.text].filter(Boolean).join(" | "),...(variant?{variant}:{}),...(joint?{jointPackUnit:u.text}:{}),...(p.prefix?{jointNamePack:p.run.text}:{})});
  }
  // One physical price anchor must never yield two product labels.
+ if(retailer==="tesco") cards.push(...tescoRegularCards(lines,prices,words,cards));
  return cards.filter(c=>cards.filter(x=>x.priceBox.x===c.priceBox.x&&x.priceBox.y===c.priceBox.y).length===1);
+}
+
+// Tesco places the label for regular prices directly underneath the sale digits,
+// with one product text stack adjacent. A 1 kg/100 g/1 ks offer does not need
+// a second unit-price line. Require affirmative regular-price evidence; reject
+// Clubcard, asterisks, regional/pult variants, or competing price/name stacks.
+function tescoRegularCards(lines:Run[], prices:{word:OcrWord;box:Box;value:number}[], words:OcrWord[], existing:ReconstructedCard[]):ReconstructedCard[]{
+ const cards:ReconstructedCard[]=[];
+ for(const a of prices){
+  if(existing.some(c=>c.priceBox.x===a.box.x&&c.priceBox.y===a.box.y))continue;
+  const labels=lines.filter(r=>/^CENA PRO VŠECHNY$/iu.test(r.text)&&r.box.y<a.box.y&&a.box.y-r.box.y>=a.box.height*.45&&a.box.y-r.box.y<=a.box.height*1.35&&Math.abs(centered(r.box)-centered(a.box))<Math.max(7,a.box.width*.18));
+  if(labels.length!==1)continue;
+  const label=labels[0];
+  const options=lines.flatMap(r=>{
+   const m=r.text.match(/^(1\s*kg|100\s*g|1\s*l|100\s*ml|1\s*ks)(?:,\s*(síť|balení|balen[áýé]|vakuově balen[áýé]|volný prodej))?$/iu);
+   if(!m||Math.abs(r.box.y-a.box.y)>a.box.height*2.7||Math.abs(centered(r.box)-centered(a.box))>120||r.box.height>11)return [];
+   // Geometrically close, but not inside price badge or an adjacent price column.
+   if(r.box.x<right(label.box)-2&&right(r.box)>label.box.x+2&&r.box.y>=label.box.y-3&&r.box.y<=top(a.box)+2)return [];
+   const stack:Run[]=[];let last=r.box;
+   const above=lines.filter(n=>n.box.y>r.box.y&&n.box.y-r.box.y<=42&&Math.abs(n.box.x-r.box.x)<2&&n.box.height<=12).sort((l,r)=>l.box.y-r.box.y);
+   for(const n of above){
+    if(n.box.y-last.y>Math.max(10,last.height*1.65))break;
+    if(risk.test(n.text)||/[\u0000-\u001f\u007f-\u009f*]/u.test(n.text)||!/[\p{L}]{3}/u.test(n.text)||/\d\s*(?:kg|g|ml|l|ks)\b/i.test(n.text)||/cena pro všechny|běžná cena|nejnižší cena|nabídka/i.test(n.text))break;
+    stack.push(n);last=n.box;if(stack.length===4)break;
+   }
+   if(!stack.length)return [];
+   const name=stack.slice().reverse().map(n=>n.text).join(" ");
+   if(name.length<5||name.length>95||isNonProductName(name)||/^[sSzZ]\s|^bez\s|^více\s/iu.test(name))return [];
+   const nameBox=bounds(stack.flatMap(n=>n.words)),sourceBox=bounds([...stack.flatMap(n=>n.words),...r.words,...label.words,a.word]);
+   if(sourceBox.width>145||sourceBox.height>110)return [];
+   const local=words.filter(w=>w.x+w.w/2>=sourceBox.x-3&&w.x+w.w/2<=right(sourceBox)+3&&w.y+w.h/2>=sourceBox.y-3&&w.y+w.h/2<=top(sourceBox)+3);
+   if(risk.test(local.map(w=>w.text).join(" "))||local.some(w=>w.text.includes("*")))return [];
+   if(prices.some(b=>b!==a&&centered(b.box)>=sourceBox.x&&centered(b.box)<=right(sourceBox)&&b.box.y+b.box.height/2>=sourceBox.y&&b.box.y+b.box.height/2<=top(sourceBox)))return [];
+   // Another bold regular price is closer to this text stack => ambiguous.
+   const dist=(b:Box)=>Math.hypot(centered(b)-centered(nameBox),(b.y+b.height/2)-(nameBox.y+nameBox.height/2));
+   if(prices.some(b=>b!==a&&dist(b.box)<=dist(a.box)+4))return [];
+   const m2=m[1].match(/^(\d+)\s*(\w+)$/)!;
+   return [{name,price:a.value,packQty:Number(m2[1]),packUnit:m2[2],unitPrice:a.value,unitBasis:m[1],nameBox,priceBox:a.box,packBox:r.box,unitBox:r.box,sourceBox,sourceText:[name,r.text,a.word.text,label.text].join(" | "),directBasis:true,regularLabelBox:label.box,packLabel:r.text,priceBasisCalculated:true,dateScopeUnverified:true}];
+  });
+  if(options.length===1)cards.push(options[0]);
+ }
+ return cards.filter(c=>cards.filter(b=>b.packBox.x===c.packBox.x&&b.packBox.y===c.packBox.y).length===1);
 }
 
 /** Page-wide promotion text may live far from the printed price. Never silently

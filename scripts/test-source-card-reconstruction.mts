@@ -27,3 +27,11 @@ assert.equal(jointNameCard?.name,"Nivea Nourishing krém");assert.equal(jointNam
 import {parsePrintedUnit} from "../lib/leaflet-review/printed-units.ts";
 assert.equal(parsePrintedUnit("12,79 Kč/100 g","rossmann")?.value,12.79);
 console.log("Extended label formats: Penny, Rossmann, Lidl combined pack/unit, Teta combined name/pack passed.");
+const regular=[word("Tesco Kaki",283,585,49,7),word("1 ks",283,577,12,7),word("9,90",295,528,26,23),word("CENA PRO VŠECHNY",283,508,49,6)];
+const regularCard=reconstructPrintedCards(regular,"tesco")[0];
+assert.equal(regularCard?.name,"Tesco Kaki");assert.equal(regularCard?.price,9.9);assert.equal(regularCard?.packQty,1);assert.equal(regularCard?.directBasis,true);
+assert.equal(reconstructPrintedCards(regular.filter(w=>!w.text.includes("CENA PRO")),"tesco").length,0);
+assert.equal(reconstructPrintedCards(regular.map(w=>w.text.includes("CENA PRO")?{...w,text:"Clubcard cena"}:w),"tesco").length,0);
+assert.equal(reconstructPrintedCards([...regular,word("Clubcard",289,553,42,7)],"tesco").length,0);
+assert.equal(reconstructPrintedCards(regular.map(w=>w.text==="1 ks"?{...w,text:"1 ks*"}:w),"tesco").length,0);
+console.log("Direct Tesco offer: regular badge + exact basis; missing badge, loyalty, regional marker blocked.");
