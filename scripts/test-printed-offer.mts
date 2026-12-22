@@ -20,3 +20,11 @@ assert.equal(verifyPrintedOffer(c,[...words,word("Clubcard",15,30,45,10)],"tesco
 assert.equal(verifyPrintedOffer(c,[...words,word("Lidl Plus",15,30,45,10)],"lidl",dates,[c]).pass,false);
 assert.equal(verifyPrintedOffer(c,words,"lidl",{...dates,to:null},[c]).pass,false);
 console.log("Printed source verification: 8 retailer profiles, 60 checks passed");
+
+import {parsePrintedUnit,normalizePrintedPack} from "../lib/leaflet-review/printed-units.ts";
+assert.deepEqual(parsePrintedUnit("(=100 g 147,79)","kaufland"),{unit:"100 g",value:147.79,raw:"(=100 g 147,79)"});
+assert.equal(parsePrintedUnit("(=100 g 147,79)","tesco"),null);
+assert.equal(parsePrintedUnit("• 1 l = 438 Kč","albert")?.value,438);
+assert.equal(parsePrintedUnit("(*=100 g X: 9,96/","kaufland"),null);
+assert.equal(normalizePrintedPack("• 250 g balení"),"250 g");
+assert.equal(verifyPrintedOffer({...c,product_name:"BILLA Premium"},words,"billa",dates,[c]).pass,false);
