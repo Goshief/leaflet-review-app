@@ -1,14 +1,17 @@
 /** Promotional labels and PDF footer fragments are not product names. */
 export function isNonProductName(value:unknown):boolean{
  const name=String(value??"").replace(/\s+/g," ").trim();
- return /^(?:pouze|jen|akce|akční cena|cena|výhodná cena|obsah masa|pultový prodej|na osobu\/den)[.!]?$/iu.test(name)
+ return /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFD]|\\u00[01][0-9a-f]/iu.test(name)
+ || /^(?:pouze|jen|akce|akční cena|cena|výhodná cena|obsah masa|pultový prodej|na osobu\/den|clubcard|cena pro všechny)[.!]?$/iu.test(name)
  || /(?:^|\s)(?:cena\s+s\s+xtra|s\s+xtra\s+kartou|bez\s+xtra\s+karty|na\s+osobu\s*\/\s*den|kusů\s*\/\s*os\.?\s*\/\s*den|obsah\s+masa\s+pultový\s+prodej|akce\s+akce)(?:\s|$)/iu.test(name)
+ || /(?:^|\s)(?:clubcard|cena\s+pro\s+všechny|s\s+kuponem|s\s+kupónem)(?:\s|:|$)/iu.test(name)
  || /^(?:do\s+)?max\.?\s+\d+\s*(?:kusů|ks)(?:\s|\/|$)/iu.test(name);
 }
 /** Keep unresolved conditions visible; never infer a public price from a card-only label. */
 export function unresolvedPromotionReason(item:any):string|null{
  const source=[item.source_text,item.promo_label,item.promo_condition].filter(x=>typeof x==="string").join(" | ");
- if (/(?:^|\W)(?:cena\s+s\s+xtra|s\s+xtra\s+kartou|xtra\s+cena|clubcard\s+cena|cena\s+s\s+clubcard|s\s+clubcard|s\s+klubem|s\s+kartou|billa\s+klub)(?:\W|$)/iu.test(source)
+ if (/(?:s\s+kup[oó]nem|s\s+aplikac[ií]\s+clubcard|kup[oó]n\s+v\s+aplikaci)/iu.test(source)) return "Zdroj obsahuje kuponovou nebo aplikační cenu vyžadující samostatné zobrazení.";
+ if (/(?:^|\W)(?:cena\s+s\s+xtra|s\s+xtra\s+kartou|xtra\s+cena|clubcard|s\s+klubem|s\s+kartou|billa\s+klub)(?:\W|$)/iu.test(source)
      && (item.price_loyalty==null||item.price_without_loyalty==null)) return "Zdroj obsahuje klubovou cenu bez doložené dvojice cen.";
  if (/(?:při\s+koupi|při\s+nákupu)\s+(?:od\s+)?(?:[2-9]|[1-9]\d+)\s*(?:ks|kusů|balení)|(?:^|\s)\d+\s*\+\s*\d+(?:\s|$)|(?:druhý|další)\s+kus\s+zdarma/iu.test(source)) return "Zdroj obsahuje množstevní akci vyžadující samostatné zobrazení.";
  return null;
