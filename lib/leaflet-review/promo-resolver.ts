@@ -27,6 +27,7 @@ function applyPrimaryPriceFallback(candidate:ExtractedCandidate):ExtractedCandid
  return{
   ...candidate,
   price_sale:candidate.price_loyalty,
+  loyalty_required:true,
   field_evidence:{
    ...candidate.field_evidence,
    price_sale:{raw_text:String(candidate.price_loyalty),source:"loyalty_price_fallback"},
