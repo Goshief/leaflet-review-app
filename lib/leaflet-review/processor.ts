@@ -1,4 +1,5 @@
 import {canAppendEvidence,pageNeedsEvidence} from "./recovery-evidence";
+import {recoverUncoveredCandidates} from "./page-recovery";
 import {joinPriceParts} from "./price-parts";
 import { lidlLayout, reviewLidlPage } from "./lidl-layout";
 import { createHash } from "node:crypto";
@@ -58,6 +59,7 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
     pages=states.map((x:any)=>Number(x.page_no)).filter((n:number)=>!done.has(n));
   }else if(args.page){pages=[args.page];}else if(args.force){pages=Array.from({length:doc.numPages},(_,i)=>i+1);}else{pages=states.filter((x:any)=>x.status!=="completed").map((x:any)=>Number(x.page_no));}
   let emptyKauflandPages:number[]=[];
+  let batchOcrAttempts=0;
   for(const pageNo of pages){if(pageNo<1||pageNo>doc.numPages)throw new Error(`Stránka musí být 1 až ${doc.numPages}.`);const state=stateByPage.get(pageNo) as any;await markPageStart(s,leaflet.id,pageNo,Number(state?.attempt_count||0));try{if(args.failPageForTest===pageNo)throw new Error("TEST_INJECTED_PAGE_FAILURE");const{data:existingBefore,error:existingError}=await s.from("leaflet_item_candidates").select("id,candidate_key,status,field_evidence,source_bbox,price_sale,price_loyalty,review_reason,reviewed_at").eq("leaflet_id",leaflet.id).eq("page_no",pageNo);if(existingError)throw new Error(`candidate lookup: ${existingError.message}`);const existing=existingBefore??[];if(args.fillEmptyPages && existing.length)throw new Error("Page changed while recovering");const page=await pageWords(doc,pageNo);page.words=joinPriceParts(args.retailer,page.words);const layout=args.retailer.toLowerCase()==="lidl" ? lidlLayout(page.words,pageNo,validity) : null;
     const extracted=layout ?? extractLeafletCandidates(page.words,{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer}).map(c=>applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c,brandAliases)),page.words));
     if(args.retailer.toLowerCase()==="lidl") reviewLidlPage(page.words,extracted,pageNo,validity,!layout);
@@ -72,6 +74,33 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
         }
       }
     }
+    // Second, conservative text pass recovers small print in dense product grids.
+    // Previously known price locations (including rejected rows) stay untouched.
+    const retainedForRecovery = existing.filter((r:any)=>!args.force || r.status==="approved" || r.status==="rejected" || isManualRow(r));
+    const recoveryMeta = {pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer};
+    extracted.push(...recoverUncoveredCandidates(page.words,recoveryMeta,[...extracted,...retainedForRecovery],"pdf_text"));
+
+    // Local visual OCR for a specifically requested reread. Automatic batch
+    // activation is intentionally opt-in until real-page timings are measured.
+    const manualOcr = args.page === pageNo;
+    const autoOcr = process.env.LEAFLET_OCR_RECOVERY === "1" &&
+      pageNeedsEvidence(args.retailer,page.text,extracted.length+existing.length) && batchOcrAttempts < 2;
+    if(manualOcr || autoOcr){
+      const pdfPage = await doc.getPage(pageNo);
+      // PDF text and the raster must have the same unrotated coordinate system.
+      if(pdfPage.rotate === 0){
+        if(!manualOcr)batchOcrAttempts++;
+        try{
+          const {readPdfPageImageWords}=await import("./pdf-image-ocr");
+          const ocrWords=await readPdfPageImageWords(bytes,doc.numPages,pageNo,pdfPage.view,manualOcr);
+          extracted.push(...recoverUncoveredCandidates(ocrWords,recoveryMeta,[...extracted,...retainedForRecovery],"image_ocr"));
+        }catch(error){
+          // Keep the text results. No result from OCR must never delete existing items.
+          console.warn("[leaflet] local OCR recovery failed", {retailer:args.retailer,pageNo,error:error instanceof Error?error.message:"unknown"});
+        }
+      }
+    }
+
     // One explicitly selected page per request. Never send a PDF during batch jobs.
     if (args.page === pageNo && process.env.LEAFLET_VISION_RECOVERY === "1") {
       const pdfPage = await doc.getPage(pageNo);
@@ -92,10 +121,11 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
       await markPageFailed(s,leaflet.id,pageNo,new Error("Žádná cenová kotva; stránka vyžaduje kontrolu originálu."));
       continue;
     }
-    if(args.force && args.retailer==="kaufland" && !extracted.length && existing.length)throw new Error("Stránka bez výsledků; stávající položky zachovány.");
+    if(args.force && !extracted.length && existing.length)throw new Error("Stránka bez výsledků; stávající položky zachovány.");
     if(args.force)await clearPageForReread(s,leaflet.id,pageNo);
     const protectedRows=existing.filter((x:any)=>x.status==="approved"||isManualRow(x));const rejectedRows=existing.filter((x:any)=>x.status==="rejected");const now=new Date().toISOString();const rows:any[]=[];for(const c of extracted){if(args.appendOnly&&!canAppendEvidence(c,[...existing,...rows],!!args.allowOccupied))continue;if(args.appendOnly){c.status="quarantine";c.review_reason="Opakovaná extrakce: ověřit cenu, název a podmínky podle originálu.";}if(protectedRows.some((x:any)=>sameCandidate(x,c)))continue;const rejected=rejectedRows.find((x:any)=>sameCandidate(x,c));rows.push({leaflet_id:leaflet.id,...c,candidate_key:rejected?.candidate_key??c.candidate_key,status:rejected?"rejected":c.status,review_reason:rejected?.review_reason??c.review_reason,reviewed_at:rejected?.reviewed_at??null,currency:"CZK",updated_at:now});}if(rows.length){const{data:saved,error:se}=await s.from("leaflet_item_candidates").upsert(rows,{onConflict:"leaflet_id,candidate_key",ignoreDuplicates:!!args.fillEmptyPages||!!args.appendOnly}).select("id,candidate_key");if(se)throw new Error(`candidate batch: ${se.message}`);const byKey=new Map(rows.map((row:any)=>[row.candidate_key,row]));const audits=(saved??[]).map((entry:any)=>({candidate_id:entry.id,action:"extracted",next_payload:byKey.get(entry.candidate_key)??null,note:"Automatická evidence-first extrakce; batch refresh, nic není automaticky schváleno."}));if(audits.length){const{error:auditError}=await s.from("leaflet_item_review_audit").insert(audits);if(auditError)throw new Error(`candidate audit batch: ${auditError.message}`);}}await markPageDone(s,leaflet.id,pageNo,page.text);const done=await completedPageCount(s,leaflet.id);await s.from("leaflet_documents").update({processed_pages:done,processing_status:"processing",processing_error:null,updated_at:new Date().toISOString()}).eq("id",leaflet.id);}catch(error){await markPageFailed(s,leaflet.id,pageNo,error);throw error;}}
   const processedPages=await completedPageCount(s,leaflet.id);const counts=await refreshCounts(s,leaflet.id,doc.numPages,processedPages,emptyKauflandPages.length>0);if(emptyKauflandPages.length){const{error}=await s.from("leaflet_documents").update({processing_error:"Strany bez doložených cenových kotev: "+emptyKauflandPages.join(", "),updated_at:new Date().toISOString()}).eq("id",leaflet.id);if(error)throw new Error(error.message);}const current={...leaflet,page_count:doc.numPages,processed_pages:processedPages,...counts,valid_from:validity.from,valid_to:validity.to};let notification:any=null;if(!args.catalogLidl&&!args.page&&!args.appendOnly&&processedPages>=doc.numPages)notification=await queueNotification(s,current,counts);const{data:candidates}=await s.from("leaflet_item_candidates").select("*").eq("leaflet_id",leaflet.id).order("page_no").limit(args.page?500:20);return{leaflet:current,candidates:candidates??[],validity,notification};
  }finally{await doc.destroy()}
 }
+
 
