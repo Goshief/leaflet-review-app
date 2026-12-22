@@ -35,8 +35,9 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
  // Globus is region-scoped; the current public offer schema cannot publish these safely.
  if(retailer==="globus")return {retailer,mode,ok:true,reason:"regional_scope_requires_public_filter",checked:0,approved:0};
  const today=todayPrague();
+ // Failed ingestion can still have completed, hash-verified pages. Never exclude those rows merely because a different page/cover failed.
  const q=await s.from("leaflet_documents").select("*").eq("retailer_id",retailer).lte("valid_from",today).gte("valid_to",today)
-   .in("processing_status",["ready_for_review","partially_reviewed","completed"]).order("id").limit(100);
+   .in("processing_status",["ready_for_review","partially_reviewed","completed","failed"]).order("id").limit(100);
  if(q.error)throw Error("document_lookup_failed");
  let selected:{doc:Row;rows:Row[];pageNo:number;priority:string}|null=null;
  for(const doc of q.data??[]){
@@ -138,7 +139,7 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
   // document counters aligned, but do not override concurrent extraction state.
   if(mode!=="dry-run"){
    const after=await rowsForDoc(s,doc.id);const cnt=(st:string)=>after.filter(r=>r.status===st).length;
-   await s.from("leaflet_documents").update({candidate_count:after.length,unreviewed_count:cnt("unreviewed")+cnt("needs_reread"),quarantine_count:cnt("quarantine"),approved_count:cnt("approved"),rejected_count:cnt("rejected")}).eq("id",doc.id).eq("updated_at",doc.updated_at).in("processing_status",["ready_for_review","partially_reviewed","completed"]);
+   await s.from("leaflet_documents").update({candidate_count:after.length,unreviewed_count:cnt("unreviewed")+cnt("needs_reread"),quarantine_count:cnt("quarantine"),approved_count:cnt("approved"),rejected_count:cnt("rejected")}).eq("id",doc.id).eq("updated_at",doc.updated_at).in("processing_status",["ready_for_review","partially_reviewed","completed","failed"]);
   }
   return {retailer,mode,ok:true,document_id:doc.id,page:pageNo,edition_verified:editionVerified,checked:results.length,verified:results.filter(x=>x.pass).length,reconstruction_proposals:results.filter(x=>x.proposal).length,approved:results.filter(x=>x.publication?.state==="approved").length,results};
  }finally{await pdf.destroy();}

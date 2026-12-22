@@ -10,6 +10,8 @@ export function parsePrintedUnit(s:string,retailer?:string){
  const raw=cleanPrintedLine(s);let m=raw.match(prefix);
  if(m)return {unit:m[1]!,value:Number(m[2]!.replace(",",".")),raw};
  m=raw.match(reverse);if(m)return {unit:m[2]!,value:Number(m[1]!.replace(",",".")),raw};
+ if(retailer==="penny"){m=raw.match(new RegExp("^"+basis+"\\s+"+amount+"\\s*Kč$","i"));if(m)return {unit:m[1]!,value:Number(m[2]!.replace(",",".")),raw};}
+ if(retailer==="rossmann"){m=raw.match(new RegExp("^"+amount+"\\s*Kč\\s*/\\s*"+basis+"$","i"));if(m)return {unit:m[2]!,value:Number(m[1]!.replace(",",".")),raw};}
  if(retailer==="kaufland"){m=raw.match(kaufland);if(m)return {unit:m[1]!,value:Number(m[2]!.replace(",",".")),raw};}
  return null;
 }

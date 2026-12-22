@@ -16,3 +16,14 @@ assert.equal(reconstructPrintedCards(base.filter(w=>w.text!=="17,16 Kč"),"billa
 assert.equal(reconstructPrintedCards(base.filter(w=>w.text!=="Mascarpone"),"billa").length,0);
 assert.equal(reconstructPrintedCards(base.map(w=>w.text==="Mascarpone"?{...w,text:"pouze"}:w),"billa").length,0);
 console.log("Source card reconstruction: 16 checks passed, exact price-anchor recovery and negative cases.");
+const penny=base.map(w=>w.text==="="?{...w,text:""}:w).filter(w=>w.text);
+assert.equal(reconstructPrintedCards(penny,"penny")[0]?.price,42.9);
+const joint=[word("Cherry rajčata datlová",20,300,85,9),word("500 g – balení, 1 kg = 69,80 Kč",20,289,125,8),word("34,90",25,245,65,35)];
+const jointCard=reconstructPrintedCards(joint,"lidl")[0];
+assert.equal(jointCard?.name,"Cherry rajčata datlová");assert.equal(jointCard?.packQty,500);assert.equal(jointCard?.price,34.9);assert.ok(jointCard?.jointPackUnit);
+const jointName=[word("Nivea Nourishing krém 400 ml",20,300,112,9),word("100 ml = 37,48 Kč",20,289,80,7),word("149,90",125,310,45,22)];
+const jointNameCard=reconstructPrintedCards(jointName,"teta")[0];
+assert.equal(jointNameCard?.name,"Nivea Nourishing krém");assert.equal(jointNameCard?.price,149.9);assert.ok(jointNameCard?.jointNamePack);
+import {parsePrintedUnit} from "../lib/leaflet-review/printed-units.ts";
+assert.equal(parsePrintedUnit("12,79 Kč/100 g","rossmann")?.value,12.79);
+console.log("Extended label formats: Penny, Rossmann, Lidl combined pack/unit, Teta combined name/pack passed.");
