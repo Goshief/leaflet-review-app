@@ -23,18 +23,18 @@ async function examine(t){
   const response=await readCatalogSource(source,fetch,MAX_CATALOG_PDF_BYTES);
   const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
   pdf=await pdfjs.getDocument({data:bytes.slice()}).promise;
-  if(pdf.numPages!==t.pages)throw Error("page count changed");
-  let proposed=0,passed=0,read=0;const failures={},samples=[];
+  if(pdf.numPages!==t.pages)throw Error("page count changed: expected "+t.pages+", actual "+pdf.numPages);
+  let proposed=0,passed=0,read=0;const failures={},samples=[],near=[];
   for(let page=1;page<=pdf.numPages;page++){
    const p=await pdf.getPage(page);const raw=await p.getTextContent();const words=joinPriceParts(t.retailer,textItemsToOcrWords(raw.items).words);
    const dates={from:t.from,to:t.to};const layout=t.retailer==="lidl"?lidlLayout(words,page,dates):null;
    const rows=layout??extractLeafletCandidates(words,{pageNo:page,validFrom:t.from,validTo:t.to,retailer:t.retailer});
    if(t.retailer==="lidl")reviewLidlPage(words,rows,page,dates,!layout);
    proposed+=rows.length;read++;
-   for(const c of rows){const v=verifyPrintedOffer(c,words,t.retailer,dates,rows);if(v.pass){passed++;if(samples.length<3)samples.push({page,name:c.product_name,price:c.price_sale,pack:c.pack_text,unit:c.price_per_unit});}else for(const reason of v.reasons)failures[reason]=(failures[reason]??0)+1;}
+   for(const c of rows){const v=verifyPrintedOffer(c,words,t.retailer,dates,rows);if(v.pass){passed++;if(samples.length<3)samples.push({page,name:c.product_name,price:c.price_sale,pack:c.pack_text,unit:c.price_per_unit});}else {for(const reason of v.reasons)failures[reason]=(failures[reason]??0)+1;if(v.reasons.length<=3&&near.length<3)near.push({page,name:c.product_name,price:c.price_sale,pack:c.pack_text,unit:c.price_per_unit,reason:v.reasons,source:c.source_text?.slice(0,240)});}}
    p.cleanup();
   }
-  console.log("PRINTED_EDITION "+JSON.stringify({retailer:t.retailer,pages:read,proposed,passed,failures,samples}));
+  console.log("PRINTED_EDITION "+JSON.stringify({retailer:t.retailer,pages:read,proposed,passed,failures,samples,near}));
  }catch(e){console.log("PRINTED_EDITION "+JSON.stringify({retailer:t.retailer,expected_pages:t.pages,error:String(e?.message??e)}));}finally{await pdf?.destroy();}
 }
 for(let i=0;i<targets.length;i+=3)await Promise.all(targets.slice(i,i+3).map(examine));

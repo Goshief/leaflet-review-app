@@ -21,7 +21,10 @@ const unitRe=/^\(?\s*(?:=\s*)?(1\s*kg|100\s*g|1\s*l|100\s*ml|1\s*ks)\s*=\s*(\d{1
 const unitReverse=/^\(?\s*(\d{1,4}[,.]\d{2})\s*(?:kč)?\s*=\s*(1\s*kg|100\s*g|1\s*l|100\s*ml|1\s*ks)\s*\)?$/i;
 const plainPrice=/^(\d{1,4}[,.]\d{2}|\d{1,4},-)(?:\s*Kč)?$/i;
 const genericRisk=/\b(?:s\s+kartou|bez\s+karty|s\s+klubem|klubov[áé]|při\s+koupi|od\s+\d+\s*ks|kup[oó]n|zdarma|druh[ýé]|vybrané|různé|jen\s+v|pouze|sobot[auy]|neděl[ei]|pátek|víkend|\d+\s*[x×+]\s*\d+)\b|\d{1,2}\.\s*\d{1,2}\.\s*[-–]/i;
-const badName=/^(?:vybrané|pouze|sam[oó]obslužný|pultový|balení|více druhů|druhy|akce|sleva|cena|mix|od|do)(?:\s|$)|\b(?:samoobslužný|pultový|cena za|běžná cena|s kartou|sleva)\b/i;
+// Deliberately limited positive recognition of unambiguous product nouns.
+ // Brands alone cannot establish the product identity, even with correct arithmetic.
+ const productNoun=/\b(?:jogurt\w*|tvaroh\w*|máslo|mléko|sýr\w*|smetana|šunka|salám\w*|klobás\w*|párk\w*|vejce|banán\w*|jablk\w*|brambor\w*|rajčat\w*|okurk\w*|mrkev|mouka|rýže|těstovin\w*|chléb|rohlík\w*|sušenk\w*|čokolád\w*|káva|čaj|džus\w*|limonád\w*|pivo|olej|kečup|hořčice|tuňák\w*|losos\w*|krevety|kuřecí\s+(?:prsa|stehna|řízky)|vepřová\s+(?:kýta|pečeně|plec)|hovězí\s+(?:kýta|svíčková))(?=$|[\s,.-])/iu;
+ const badName=/^(?:vybrané|pouze|sam[oó]obslužný|pultový|balení|více druhů|druhy|akce|sleva|cena|mix|od|do)(?:\s|$)|\b(?:samoobslužný|pultový|cena za|běžná cena|s kartou|sleva)\b/i;
 function box(x:any):Box|null{
  if(!x)return null;
  const b="x0" in x?{x:x.x0,y:x.y0,width:x.x1-x.x0,height:x.y1-x.y0}:x;
@@ -55,6 +58,7 @@ export function verifyPrintedOffer(c:ExtractedCandidate,words:OcrWord[],retailer
  if(!profile)reasons.push("unsupported_retailer");
  if(!b||!nb||!pb)reasons.push("missing_spatial_evidence");
  if(!c.product_name||badName.test(c.product_name)||c.product_name.length<3||c.product_name.length>75)reasons.push("invalid_product_name");
+ if(!productNoun.test(c.product_name??""))reasons.push("product_identity_not_specific");
  if(!dates.from||!dates.to||dates.from>dates.to||c.leaflet_valid_from!==dates.from||c.leaflet_valid_to!==dates.to||c.item_valid_from||c.item_valid_to)reasons.push("ambiguous_validity");
  if(c.loyalty_required||c.price_loyalty!=null||c.price_without_loyalty!=null||c.minimum_quantity!=null||c.promo_condition||c.promo_label)reasons.push("conditional_offer");
  if(c.price_sale==null||!Number.isFinite(c.price_sale)||c.price_sale<=0)reasons.push("invalid_price");
@@ -65,8 +69,11 @@ export function verifyPrintedOffer(c:ExtractedCandidate,words:OcrWord[],retailer
   const text=groups(vicinity).join(" | ");
   if(genericRisk.test(text)||profile.risk.test(text)||genericRisk.test(c.source_text??"")||profile.risk.test(c.source_text??""))reasons.push("printed_condition");
   if(b.width>profile.maxWidth||b.height>profile.maxHeight||overlap(nb,pb))reasons.push("oversized_or_overlapping_block");
-  const nameLines=groups(words.filter(w=>inside(w,nb,0)));
-  if(nameLines.length!==1||norm(nameLines[0])!==norm(c.product_name)||norm(ne?.raw_text)!==norm(c.product_name))reasons.push("name_not_exact_single_run");
+  const nameWords=words.filter(w=>inside(w,nb,0));
+  const nameLines=groups(nameWords);
+  const sameColumn=nameWords.length>0&&Math.max(...nameWords.map(w=>w.x))-Math.min(...nameWords.map(w=>w.x))<=Math.max(4,Math.min(...nameWords.map(w=>w.h))*.65);
+  const nameAdjacent=nb.height<=Math.max(...nameWords.map(w=>w.h),1)*2.8;
+  if((nameLines.length!==1&&!(nameLines.length===2&&sameColumn&&nameAdjacent))||norm(nameLines.join(" "))!==norm(c.product_name)||norm(ne?.raw_text)!==norm(c.product_name))reasons.push("name_not_exact_single_run");
   const prices=words.filter(w=>inside(w,pb,0)&&money(w.text)===c.price_sale);
   if(prices.length!==1||money(String(pe?.raw_text??""))!==c.price_sale)reasons.push("price_not_exact");
   const competing=vicinity.filter(w=>money(w.text)!=null&&w.h>=pb.height*.65&&!inside(w,pb,0));
