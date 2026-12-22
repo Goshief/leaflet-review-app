@@ -2,7 +2,7 @@ import {readCatalogSource,boundedBytes,MAX_CATALOG_PDF_BYTES,allowedCatalogDocum
 import {processLeafletPdf} from "./processor";
 import type {getSupabaseAdmin} from "@/lib/supabase/admin";
 
-async function catalogBytes(store:CatalogRetailer,source:string){
+export async function catalogBytes(store:CatalogRetailer,source:string){
   if (allowedCatalogDocument(store,source,"viewer")){
     const match=new URL(source).pathname.match(/^\/PennyIntLeaflet\/CZ\/(\d\d_\d\d_20\d\d)_v[a-z]\/?$/);
     if(!match) throw new Error("Unsupported edition");

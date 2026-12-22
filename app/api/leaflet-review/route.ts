@@ -7,8 +7,13 @@ import { applyBrandAliases, loadBrandAliases } from "@/lib/leaflet-review/brand-
 import { applyVariantEvidence } from "@/lib/leaflet-review/variant-resolver";
 import { applyPromoEvidence } from "@/lib/leaflet-review/promo-resolver";
 import { mergeRereadKeepingManualEdits } from "@/lib/leaflet-review/reread-merge";
-import { approvalBlock, isRegionalCatalog } from "@/lib/leaflet-review/approval-policy";
+import { approvalBlock, isRegionalCatalog, publicSalePrice } from "@/lib/leaflet-review/approval-policy";
 import { todayPrague } from "@/lib/leaflet-monitor/public-catalog";
+import {catalogBytes} from "@/lib/leaflet-review/catalog-queue";
+import type {CatalogRetailer} from "@/lib/leaflet-monitor/public-catalog";
+import {textItemsToOcrWords} from "@/lib/pdf/text-words";
+import {joinPriceParts} from "@/lib/leaflet-review/price-parts";
+import {lidlLayout} from "@/lib/leaflet-review/lidl-layout";
 import type { OcrWord } from "@/lib/ocr/types";
 
 export const runtime = "nodejs";
@@ -124,30 +129,14 @@ function overlapsExpandedBox(word: OcrWord, b: any) {
 async function readPageWords(doc: any, pageNo: number): Promise<OcrWord[]> {
   const page = await doc.getPage(pageNo);
   const content = await page.getTextContent();
-  const words: OcrWord[] = [];
-  for (const raw of content.items) {
-    if (!("str" in raw) || typeof raw.str !== "string") continue;
-    const text = raw.str.trim();
-    if (!text) continue;
-    const t = Array.isArray(raw.transform) ? raw.transform : [1, 0, 0, 1, 0, 0];
-    words.push({
-      text,
-      x: Number(t[4] ?? 0),
-      y: Number(t[5] ?? 0),
-      w: Math.max(1, Number(raw.width ?? text.length * 5)),
-      h: Math.max(1, Number(raw.height ?? Math.abs(Number(t[3] ?? 10)))),
-    });
-  }
-  return words;
+  return textItemsToOcrWords(content.items).words;
 }
 
 async function rereadSingleCandidate(s: any, item: any, docRow: any) {
   if (!item.source_bbox) throw new Error("Položku nelze cíleně přečíst znovu: chybí source_bbox.");
 
   const { data: pdfBlob, error: downloadError } = await s.storage.from(docRow.storage_bucket).download(docRow.storage_path);
-  if (downloadError || !pdfBlob) throw new Error(downloadError?.message || "PDF nebylo nalezeno.");
-
-  const bytes = new Uint8Array(await pdfBlob.arrayBuffer());
+  const bytes = !downloadError && pdfBlob ? new Uint8Array(await pdfBlob.arrayBuffer()) : await catalogBytes(docRow.retailer_id as CatalogRetailer,String(docRow.source_url??""));
   const worker = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
   (globalThis as typeof globalThis & { pdfjsWorker?: unknown }).pdfjsWorker = {
     WorkerMessageHandler: worker.WorkerMessageHandler,
@@ -156,20 +145,24 @@ async function rereadSingleCandidate(s: any, item: any, docRow: any) {
   const task = pdfjs.getDocument({ data: bytes.slice() });
   const pdf = await task.promise;
   try {
-    const allWords = await readPageWords(pdf, Number(item.page_no));
+    if(docRow.page_count!=null&&pdf.numPages!==docRow.page_count)throw new Error('Změnil se počet stran zdrojového vydání.');
+    const allWords = joinPriceParts(String(docRow.retailer_id),await readPageWords(pdf, Number(item.page_no)));
     const scopedWords = allWords.filter((w) => overlapsExpandedBox(w, item.source_bbox));
     if (!scopedWords.length) throw new Error("Ve zdrojové oblasti položky nebyl nalezen žádný text.");
 
     const brandAliases = await loadBrandAliases(s);
-    const extracted = extractLeafletCandidates(scopedWords, {
+    const extracted = (docRow.retailer_id === 'lidl' ? lidlLayout(allWords,Number(item.page_no),{from:docRow.valid_from,to:docRow.valid_to}) : null) ?? extractLeafletCandidates(allWords, {
       pageNo: Number(item.page_no),
       validFrom: docRow.valid_from ?? item.leaflet_valid_from ?? null,
       validTo: docRow.valid_to ?? item.leaflet_valid_to ?? null,
+      retailer:docRow.retailer_id,
     }).map((c) => applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c, brandAliases)), allWords));
+    const matching=extracted.filter(c=>c.source_bbox&&overlapsExpandedBox({text:"",x:c.source_bbox.x,y:c.source_bbox.y,w:c.source_bbox.width,h:c.source_bbox.height},item.source_bbox)&&c.price_sale!=null&&item.price_sale!=null&&Math.abs(Number(c.price_sale)-Number(item.price_sale))<.001);
+    if(matching.length!==1)throw new Error("Znovučtení: původní cena a oblast neidentifikují právě jeden výrobek.");
     if (!extracted.length) throw new Error("Zdrojový blok po novém čtení nevytvořil žádného doložitelného kandidáta.");
 
     const originalCenter = bboxCenter(item.source_bbox);
-    const chosen = extracted.slice().sort((a, b) => {
+    const chosen = matching.slice().sort((a, b) => {
       const ac = bboxCenter(a.source_bbox);
       const bc = bboxCenter(b.source_bbox);
       const ad = originalCenter && ac ? Math.hypot(ac.x - originalCenter.x, ac.y - originalCenter.y) : 999999;
@@ -189,7 +182,7 @@ async function rereadSingleCandidate(s: any, item: any, docRow: any) {
     patch.reviewed_at = null;
     patch.updated_at = new Date().toISOString();
 
-    const { data: updated, error } = await s.from("leaflet_item_candidates").update(patch).eq("id", item.id).select("*").single();
+    const { data: updated, error } = await s.from("leaflet_item_candidates").update(patch).eq("id", item.id).eq("updated_at",item.updated_at).select("*").single();
     if (error) throw new Error(error.message);
     return updated;
   } finally {
@@ -270,7 +263,7 @@ export async function POST(req: NextRequest) {
           source_type: "leaflet",
           extracted_name: item.product_name,
           brand: item.brand,
-          price_total: item.price_sale,
+          price_total: publicSalePrice(item),
           price_standard: item.price_standard,
           price_with_loyalty_card: item.price_loyalty,
           has_loyalty_card_price: item.price_loyalty != null,
