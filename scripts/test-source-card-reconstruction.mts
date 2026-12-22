@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {reconstructPrintedCards,pageWideCondition,sourceCardForAnchor} from "../lib/leaflet-review/source-card-reconstruction.ts";
+import type {OcrWord} from "../lib/ocr/types.ts";
+const word=(text:string,x:number,y:number,w:number,h:number):OcrWord=>({text,x,y,w,h});
+const base=[word("Mascarpone",337,266,39,6),word("250",337,260,9.5,5.2),word("g",348,260,3.5,5.2),word("100 g",337,254,11,4.4),word("=",349,254,2.6,4.4),word("17,16 Kč",352,254,14.3,4.4),word("42,90",432,263,30.3,22.4),word("21,90",274,263,30.3,22.4)];
+const result=reconstructPrintedCards(base,"billa");
+assert.equal(result.length,1);assert.equal(result[0].name,"Mascarpone");assert.equal(result[0].price,42.9);assert.equal(result[0].packQty,250);assert.equal(result[0].unitPrice,17.16);
+assert.equal(sourceCardForAnchor(result,{x:429,y:260,width:36.3,height:28.4})?.name,"Mascarpone");assert.equal(sourceCardForAnchor(result,{x:271,y:260,width:36.3,height:28.4}),null);
+assert.equal(reconstructPrintedCards(base.map(w=>w.text==="42,90"?{...w,text:"41,90"}:w),"billa").length,0);
+assert.equal(reconstructPrintedCards([...base,word("42,90",401,263,30,22)],"billa").length,0);
+assert.equal(reconstructPrintedCards([...base,word("při koupi",380,262,34,6)],"billa").length,0);
+assert.equal(pageWideCondition([...base,word("PŘI KOUPI 3 KS TAPAS ZAPLATÍTE 2 KS.",12,15,350,10)]),true);
+assert.equal(pageWideCondition([...base,word("NEJLEVNĚJŠÍ VÝROBEK NEPLATÍTE",12,15,350,10)]),true);
+assert.equal(pageWideCondition(base),false);
+assert.equal(reconstructPrintedCards(base.filter(w=>w.text!=="17,16 Kč"),"billa").length,0);
+assert.equal(reconstructPrintedCards(base.filter(w=>w.text!=="Mascarpone"),"billa").length,0);
+assert.equal(reconstructPrintedCards(base.map(w=>w.text==="Mascarpone"?{...w,text:"pouze"}:w),"billa").length,0);
+console.log("Source card reconstruction: 16 checks passed, exact price-anchor recovery and negative cases.");

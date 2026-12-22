@@ -13,6 +13,7 @@ import {readPdfPageImageWords} from "./pdf-image-ocr";
 import {pendingUnedited,verifyExistingCandidate} from "./independent-verification";
 import {todayPrague,type CatalogRetailer} from "../leaflet-monitor/public-catalog";
 import {isRegionalCatalog} from "./approval-policy";
+import {reconstructPrintedCards,pageWideCondition,sourceCardForAnchor} from "./source-card-reconstruction";
 
 export type BacklogMode="dry-run"|"record"|"publish";
 const version="dual-pdf-raster-v1";
@@ -84,14 +85,20 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
   const raster=await readPdfPageImageWords(bytes,pdf.numPages,pageNo,page.view,false);
   if(!raster.length)throw Error("empty_raster_ocr");
   const peers=rows.filter(c=>Number(c.page_no)===pageNo);
+  const proposedCards=reconstructPrintedCards(words,retailer);
+  const broadCondition=pageWideCondition(words)||pageWideCondition(raster);
   const results:Row[]=[];
   for(const old of peers.filter(pendingUnedited)){
    const result=verifyExistingCandidate(old,native,words,raster,peers,doc,today);
    const checkedAt=new Date().toISOString();
-   const pass=result.pass&&editionVerified;
-   const reason=!editionVerified?"edition_validity_not_printed":result.pass?"verified":result.reason;
-   const check={version,pass,reason,checked_at:checkedAt,page_sha256:sourceTextHash,source_sha256:pdfSha};
-   if(mode==="dry-run"){results.push({id:old.id,pass,reason});continue;}
+   const pass=result.pass&&editionVerified&&!broadCondition;
+   const reason=!editionVerified?"edition_validity_not_printed":broadCondition?"page_wide_promotion_requires_review":result.pass?"verified":result.reason;
+   const card=sourceCardForAnchor(proposedCards,old.field_evidence?.price_sale?.bbox);
+   // A source reconstruction is a correction proposal, NOT independent proof.
+   // Preserve the existing candidate and its public status unless the strict gate passes.
+   const proposal=card?{...card,verification:"pdf_text_only",blocked_by_page_promotion:broadCondition}:null;
+   const check={version,pass,reason,checked_at:checkedAt,page_sha256:sourceTextHash,source_sha256:pdfSha,source_card_proposal:proposal};
+   if(mode==="dry-run"){results.push({id:old.id,pass,reason,proposal});continue;}
    // Do not touch the live candidate if another processor/operator changed it.
    let patch:Row={extraction_payload:{...old.extraction_payload,backlog_verification:check},updated_at:checkedAt};
    if(pass&&result.pass){
@@ -125,7 +132,7 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
       await s.from("leaflet_item_candidates").update({extraction_payload:{...saved.data.extraction_payload,backlog_verification:{...check,publication_blocked:true}},updated_at:new Date().toISOString()}).eq("id",old.id).eq("updated_at",saved.data.updated_at);
     }
    }
-   results.push({id:old.id,pass,reason,publication});
+   results.push({id:old.id,pass,reason,publication,proposal});
   }
   // Verified fixes may move quarantine to unreviewed without approval: keep existing
   // document counters aligned, but do not override concurrent extraction state.
@@ -133,7 +140,7 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
    const after=await rowsForDoc(s,doc.id);const cnt=(st:string)=>after.filter(r=>r.status===st).length;
    await s.from("leaflet_documents").update({candidate_count:after.length,unreviewed_count:cnt("unreviewed")+cnt("needs_reread"),quarantine_count:cnt("quarantine"),approved_count:cnt("approved"),rejected_count:cnt("rejected")}).eq("id",doc.id).eq("updated_at",doc.updated_at).in("processing_status",["ready_for_review","partially_reviewed","completed"]);
   }
-  return {retailer,mode,ok:true,document_id:doc.id,page:pageNo,edition_verified:editionVerified,checked:results.length,verified:results.filter(x=>x.pass).length,approved:results.filter(x=>x.publication?.state==="approved").length,results};
+  return {retailer,mode,ok:true,document_id:doc.id,page:pageNo,edition_verified:editionVerified,checked:results.length,verified:results.filter(x=>x.pass).length,reconstruction_proposals:results.filter(x=>x.proposal).length,approved:results.filter(x=>x.publication?.state==="approved").length,results};
  }finally{await pdf.destroy();}
  }catch(error){
   console.warn("backlog page",retailer,doc.id,pageNo,error instanceof Error?error.message.slice(0,160):"failed");
