@@ -1,0 +1,11 @@
+# Backlog verification — all leaflet chains
+Existing admin stays the only review interface. Existing daily ingestion stays unchanged. One bounded independent verification request per retailer per day, with separate cron schedules so slow PDFs do not starve other chains. Globus reports its regional-publication blocker (not a PDF failure); its official branch-specific collector must be integrated with branch filtering before nationwide publication.
+
+Modes (server-only environment variables; defaults are conservative):
+- `LEAFLET_BACKLOG_MODE=dry-run` (default): read source, independently OCR raster, report candidates; never writes.
+- `record`: preserve terminal/manual reviews; CAS-write proof; only repair when both source reads and independently printed unit price agree. Never publishes.
+- `publish`: requires `LEAFLET_AUTO_APPROVE=true` as a second opt-in and production environment. Calls existing restricted transactional RPC with exact revision, dry-run then publish.
+Preview always dry-run. No new UI or new database table.
+
+Gate: approved public catalog URL, expected PDF page count, exact text hash of original stored page, printed edition validity matching document, unique spatial anchor, no conflicting prior identity, independent clean raster OCR and PDF extraction proving matching name, price, packaging, unit-price arithmetic, unconditional offer and no competing nearby anchor. Only then carry proof and repair. Different name/price without unique evidence, expired items, loyalty/coupon offers, ambiguous text, OCR errors and region-specific offers remain in existing review queue. Never lower confidence or invent prices.
+Current backlog: 3577 candidates have page text hash; no printed_verification proofs (production query 2026-12-22). Regression suite uses synthetic examples for all eight PDF chains. Real-source runtime verification is required before opting into record/publish. A shared production admin/manual approval concurrency test is necessary before publication. Test with cron bearer against preview, optional `leaflet_id` and `page` query, confirm no DB mutation. Inspect result and review a representative sample against original PDF, including Tesco's damaged text and Kaufland XTRA. Only then enable record, then publish for proven cases.

@@ -16,7 +16,7 @@ const EXTRACTOR_MODEL = "local-pdf-text-layout-v3";
 function pad(n:number){return String(n).padStart(2,"0")}
 function iso(y:number,m:number,d:number){return `${y}-${pad(m)}-${pad(d)}`}
 function decoded(value:string|null|undefined){if(!value)return"";try{return decodeURIComponent(value.replace(/\+/g," "))}catch{return value}}
-function parseValidity(text:string,path:string,sourceUrl:string|null):{from:string|null;to:string|null;source:string|null}{
+export function parseValidity(text:string,path:string,sourceUrl:string|null):{from:string|null;to:string|null;source:string|null}{
   const all=`${decoded(sourceUrl)} ${decoded(path)} ${text}`;
   const six=all.match(/(\d{1,2})[.\-_ ]+(\d{1,2})[.\-_ ]+(\d{4})\s*[-–—_]\s*(\d{1,2})[.\-_ ]+(\d{1,2})[.\-_ ]+(\d{4})/);
   if(six)return{from:iso(Number(six[3]),Number(six[2]),Number(six[1])),to:iso(Number(six[6]),Number(six[5]),Number(six[4])),source:six[0]};
