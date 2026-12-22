@@ -17,7 +17,7 @@ export async function readPdfPageImageWords(
       ? await extractWordsFromLeafletImageBuffer(buffer)
       : await extractWordsFromImageBuffer(buffer);
     words = rasterWordsToPdf(raster, width, height, view);
-  });
+  }, {verification:true});
   if (words === null) throw new Error("Missing OCR page");
   return words as ReturnType<typeof rasterWordsToPdf>;
 }

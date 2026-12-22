@@ -113,7 +113,7 @@ export async function renderPdfCover(bytes: Uint8Array): Promise<{ jpeg: Uint8Ar
 
 // PDFium preserves the transparent product artwork found on Lidl covers.
 export async function renderReaderPages(bytes:Uint8Array,count:number,pending:Set<number>,
-  save:(page:number,jpeg:Uint8Array)=>Promise<void>){
+  save:(page:number,jpeg:Uint8Array)=>Promise<void>, options?:{verification?:boolean}){
   const {PDFiumLibrary}=await import("@hyzyla/pdfium");
   const lib=await PDFiumLibrary.init();
   try{
@@ -126,13 +126,16 @@ export async function renderReaderPages(bytes:Uint8Array,count:number,pending:Se
         if(!pending.has(n))continue;
         const size=page.getOriginalSize();
         if(size.originalWidth>1100||size.originalHeight>1400)throw new Error("Oversized PDF page");
-        const image=await page.render({scale:2,render:async ({width,height,data})=>{
+        // Independent OCR needs legible superscript cents and unit text. Preserve the normal
+        // ingestion size; only the bounded verification worker requests a lossless larger raster.
+        const scale=options?.verification?Math.min(4.5,4000/Math.max(size.originalWidth,size.originalHeight)):2;
+        const image=await page.render({scale,render:async ({width,height,data})=>{
           const canvas=createCanvas(width,height);
           const ctx=canvas.getContext("2d");
           const pixels=ctx.createImageData(width,height);
           pixels.data.set(data);
           ctx.putImageData(pixels,0,0);
-          return canvas.toBuffer("image/jpeg",85);
+          return options?.verification?canvas.toBuffer("image/png"):canvas.toBuffer("image/jpeg",85);
         }});
         await save(n,new Uint8Array(image.data));
       }
