@@ -28,3 +28,9 @@ assert.equal(parsePrintedUnit("• 1 l = 438 Kč","albert")?.value,438);
 assert.equal(parsePrintedUnit("(*=100 g X: 9,96/","kaufland"),null);
 assert.equal(normalizePrintedPack("• 250 g balení"),"250 g");
 assert.equal(verifyPrintedOffer({...c,product_name:"BILLA Premium"},words,"billa",dates,[c]).pass,false);
+
+for(const name of ["Šunka","Čaj","Šampon","Čisticí prostředek","Zubní pasta","Deodorant","Prací gel"]){
+ const fixture={...c,product_name:name,field_evidence:{...c.field_evidence,product_name:{raw_text:name,bbox:{x:8,y:68,width:46,height:14}}}};
+ const labelWords=words.map(w=>w.text==="Jogurt"?{...w,text:name}:w);
+ assert.equal(verifyPrintedOffer(fixture,labelWords,"teta",dates,[fixture]).pass,true,name);
+}
