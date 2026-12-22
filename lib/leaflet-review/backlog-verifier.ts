@@ -30,7 +30,7 @@ async function rowsForDoc(s:any,id:string){
  }
  throw Error("candidate_limit_exceeded");
 }
-export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:BacklogMode,requested?:{leafletId:string;pageNo:number}){
+export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:BacklogMode,requested?:{leafletId:string;pageNo:number},excluded=new Set<string>()){
  // Globus is region-scoped; the current public offer schema cannot publish these safely.
  if(retailer==="globus")return {retailer,mode,ok:true,reason:"regional_scope_requires_public_filter",checked:0,approved:0};
  const today=todayPrague();
@@ -43,7 +43,7 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
   const rows=await rowsForDoc(s,doc.id);
   for(const row of rows.filter(pendingUnedited)){
    const pageNo=Number(row.page_no);
-   if(!Number.isInteger(pageNo)||pageNo<1||pageNo>doc.page_count||requested&&pageNo!==requested.pageNo)continue;
+   if(excluded.has(doc.id+":"+pageNo)||!Number.isInteger(pageNo)||pageNo<1||pageNo>doc.page_count||requested&&pageNo!==requested.pageNo)continue;
    const last=checkpoint(row);
    const p=row.extraction_payload?.backlog_verification;
    const promote=mode==="publish"&&p?.pass===true&&!p?.publication_blocked;
@@ -55,6 +55,7 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
  if(!selected)return {retailer,mode,ok:true,reason:"no_due_page",checked:0,approved:0};
  const {doc,pageNo,rows}=selected;
  // Use the canonical retailer allowlist and bounded original PDF downloader.
+ try{
  const bytes=await catalogBytes(retailer,String(doc.source_url));
  const pdfSha=hash(bytes);
  const worker=await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
@@ -130,8 +131,12 @@ export async function verifyNextBacklogPage(s:any,retailer:CatalogRetailer,mode:
   // document counters aligned, but do not override concurrent extraction state.
   if(mode!=="dry-run"){
    const after=await rowsForDoc(s,doc.id);const cnt=(st:string)=>after.filter(r=>r.status===st).length;
-   await s.from("leaflet_documents").update({candidate_count:after.length,unreviewed_count:cnt("unreviewed")+cnt("needs_reread"),quarantine_count:cnt("quarantine"),approved_count:cnt("approved"),rejected_count:cnt("rejected")}).eq("id",doc.id).in("processing_status",["ready_for_review","partially_reviewed","completed"]);
+   await s.from("leaflet_documents").update({candidate_count:after.length,unreviewed_count:cnt("unreviewed")+cnt("needs_reread"),quarantine_count:cnt("quarantine"),approved_count:cnt("approved"),rejected_count:cnt("rejected")}).eq("id",doc.id).eq("updated_at",doc.updated_at).in("processing_status",["ready_for_review","partially_reviewed","completed"]);
   }
   return {retailer,mode,ok:true,document_id:doc.id,page:pageNo,edition_verified:editionVerified,checked:results.length,verified:results.filter(x=>x.pass).length,approved:results.filter(x=>x.publication?.state==="approved").length,results};
  }finally{await pdf.destroy();}
+ }catch(error){
+  console.warn("backlog page",retailer,doc.id,pageNo,error instanceof Error?error.message.slice(0,160):"failed");
+  return {retailer,mode,ok:false,document_id:doc.id,page:pageNo,reason:"source_or_verification_failed",checked:0,approved:0};
+ }
 }

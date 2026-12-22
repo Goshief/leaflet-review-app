@@ -1,5 +1,5 @@
 # Backlog verification — all leaflet chains
-Existing admin stays the only review interface. Existing daily ingestion stays unchanged. One bounded independent verification request per retailer per day, with separate cron schedules so slow PDFs do not starve other chains. Globus reports its regional-publication blocker (not a PDF failure); its official branch-specific collector must be integrated with branch filtering before nationwide publication.
+Existing admin stays the only review interface. Existing daily ingestion stays unchanged. One bounded independent verification request per retailer per day (default three pages, up to four with LEAFLET_BACKLOG_PAGES_PER_RUN, time-budgeted; a failed page does not prevent other pages in that invocation), with separate cron schedules so slow PDFs do not starve other chains. Globus reports its regional-publication blocker (not a PDF failure); its official branch-specific collector must be integrated with branch filtering before nationwide publication.
 
 Modes (server-only environment variables; defaults are conservative):
 - `LEAFLET_BACKLOG_MODE=dry-run` (default): read source, independently OCR raster, report candidates; never writes.

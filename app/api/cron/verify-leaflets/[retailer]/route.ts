@@ -18,6 +18,16 @@ export async function GET(request:Request,{params}:{params:Promise<{retailer:str
  const search=new URL(request.url).searchParams;
  const id=search.get("leaflet_id"),page=search.get("page");
  if((id||page)&&(!id||!page||!/^[a-f0-9-]{36}$/i.test(id)||!/^[1-9]\d{0,2}$/.test(page)))return Response.json({ok:false,error:"invalid_page_selection"},{status:400});
- try{return Response.json(await verifyNextBacklogPage(s,retailer,effective,id&&page?{leafletId:id,pageNo:Number(page)}:undefined));}
+ try{
+  const requested=id&&page?{leafletId:id,pageNo:Number(page)}:undefined;
+  const limit=requested?1:Math.min(4,Math.max(1,Number(process.env.LEAFLET_BACKLOG_PAGES_PER_RUN)||3));
+  const stop=Date.now()+180000, excluded=new Set<string>(), pages=[];
+  for(let n=0;n<limit&&Date.now()<stop;n++){
+   const result=await verifyNextBacklogPage(s,retailer,effective,requested,excluded);pages.push(result);
+   if(!("document_id" in result)||!result.document_id||!result.page)break;
+   excluded.add(result.document_id+":"+result.page);
+  }
+  return Response.json({retailer,mode:effective,ok:pages.every(x=>x.ok),checked:pages.reduce((n,x)=>n+x.checked,0),approved:pages.reduce((n,x)=>n+x.approved,0),pages});
+ }
  catch(error){console.warn("backlog verification",retailer,error instanceof Error?error.message.slice(0,160):"failed");return Response.json({ok:false,retailer,error:"verification_failed"},{status:502});}
 }
