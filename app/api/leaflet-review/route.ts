@@ -7,6 +7,8 @@ import { applyBrandAliases, loadBrandAliases } from "@/lib/leaflet-review/brand-
 import { applyVariantEvidence } from "@/lib/leaflet-review/variant-resolver";
 import { applyPromoEvidence } from "@/lib/leaflet-review/promo-resolver";
 import { mergeRereadKeepingManualEdits } from "@/lib/leaflet-review/reread-merge";
+import { approvalBlock, isRegionalCatalog } from "@/lib/leaflet-review/approval-policy";
+import { todayPrague } from "@/lib/leaflet-monitor/public-catalog";
 import type { OcrWord } from "@/lib/ocr/types";
 
 export const runtime = "nodejs";
@@ -28,26 +30,32 @@ export async function GET(req: NextRequest) {
   const retailer = q.get("retailer")?.toLowerCase();
   const page = Number(q.get("page") || "1");
   let document: any = null;
+  let documents:any[]=[];
 
   if (leafletId) {
     const { data, error } = await s.from("leaflet_documents").select("*").eq("id", leafletId).single();
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 404 });
     document = data;
   } else if (retailer) {
-    const { data, error } = await s.from("leaflet_documents").select("*").eq("retailer_id", retailer).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-    document = data;
+    const today=todayPrague();
+    const { data, error } = await s.from("leaflet_documents").select("*").eq("retailer_id", retailer).lte("valid_from",today).gte("valid_to",today).order("created_at",{ascending:false}).limit(100);
+    if(error)return NextResponse.json({ok:false,error:error.message},{status:500});
+    documents=data??[];
+    document=documents.find(d=>d.candidate_count>0 && d.unreviewed_count+d.quarantine_count>0)??documents[0]??null;
+    if(!document){const past=await s.from("leaflet_documents").select("*").eq("retailer_id",retailer).order("created_at",{ascending:false}).limit(1).maybeSingle();if(past.error)return NextResponse.json({ok:false,error:past.error.message},{status:500});document=past.data;}
   } else {
     return NextResponse.json({ ok: false, error: "Chybí leaflet_id nebo retailer." }, { status: 400 });
   }
 
-  if (!document) return NextResponse.json({ ok: true, document: null, pages: [], items: [] });
+  if (!document) return NextResponse.json({ ok: true, document: null, documents:[],pages: [], items: [] });
+  if(!documents.length){const today=todayPrague();const list=await s.from("leaflet_documents").select("*").eq("retailer_id",document.retailer_id).lte("valid_from",today).gte("valid_to",today).order("created_at",{ascending:false}).limit(100);if(list.error)return NextResponse.json({ok:false,error:list.error.message},{status:500});documents=list.data??[];}
+  if(!documents.some(d=>d.id===document.id))documents=[document,...documents];
 
   const pageNo = Number.isFinite(page) && page > 0 ? page : 1;
   const { data: items, error } = await s.from("leaflet_item_candidates").select("*").eq("leaflet_id", document.id).eq("page_no", pageNo).order("created_at");
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
-  const { data: all } = await s.from("leaflet_item_candidates").select("page_no,status").eq("leaflet_id", document.id);
+  const all:any[]=[];for(let start=0;;start+=500){const batch=await s.from("leaflet_item_candidates").select("page_no,status").eq("leaflet_id",document.id).order("id").range(start,start+499);if(batch.error)return NextResponse.json({ok:false,error:batch.error.message},{status:500});all.push(...(batch.data??[]));if((batch.data??[]).length<500)break;}
   const pages = Array.from({ length: document.page_count || 0 }, (_, i) => {
     const rows = (all || []).filter((x: any) => x.page_no === i + 1);
     return {
@@ -59,7 +67,7 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json({ ok: true, document, pages, items: items || [] });
+  return NextResponse.json({ ok: true, document, documents, pages, items: items || [] });
 }
 
 const EDITABLE = [
@@ -88,7 +96,9 @@ async function recount(s: any, leafletId: string) {
     quarantine_count: n("quarantine"),
   };
   const waiting = vals.unreviewed_count + vals.quarantine_count;
-  const status = waiting ? ((vals.approved_count || vals.rejected_count) ? "partially_reviewed" : "ready_for_review") : "completed";
+  const {data:coverage,error:coverageError}=await s.from("leaflet_documents").select("page_count,processed_pages,processing_status").eq("id",leafletId).single();if(coverageError)throw new Error(coverageError.message);
+  const incomplete=coverage?.page_count==null||Number(coverage.processed_pages)<Number(coverage.page_count);
+  const status = incomplete ? (coverage?.processing_status==="failed"?"failed":"processing") : waiting ? ((vals.approved_count || vals.rejected_count) ? "partially_reviewed" : "ready_for_review") : "completed";
   await s.from("leaflet_documents").update({ ...vals, processing_status: status, updated_at: new Date().toISOString() }).eq("id", leafletId);
   return { ...vals, processing_status: status };
 }
@@ -231,6 +241,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "reread") {
+      if(isRegionalCatalog(doc))return NextResponse.json({ok:false,error:"Online katalog: kontrolujte přímo zdroj, nejde o PDF."},{status:409});
       if (!doc) throw new Error("Chybí dokument letáku.");
       const newItem = await rereadSingleCandidate(s, item, doc);
       await s.from("leaflet_item_review_audit").insert({
@@ -248,7 +259,7 @@ export async function POST(req: NextRequest) {
       if (item.status === "approved" && item.approved_offer_id) {
         return NextResponse.json({ ok: true, item, offer_id: item.approved_offer_id, already_approved: true });
       }
-      if (!item.product_name || item.price_sale == null) return NextResponse.json({ ok: false, error: "Nelze schválit: chybí jednoznačný název produktu nebo hlavní cena." }, { status: 409 });
+      const block=approvalBlock(item,doc,todayPrague());if(block)return NextResponse.json({ok:false,error:block},{status:409});
       const validFrom = item.item_valid_from || item.leaflet_valid_from || doc?.valid_from || null;
       const validTo = item.item_valid_to || item.leaflet_valid_to || doc?.valid_to || null;
       if (!validTo) return NextResponse.json({ ok: false, error: "Nelze schválit: není doložen konec platnosti." }, { status: 409 });
