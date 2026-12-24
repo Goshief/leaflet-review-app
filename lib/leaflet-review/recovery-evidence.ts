@@ -21,7 +21,8 @@ export function canAppendEvidence(candidate:Row,existing:Row[],allowOccupied:boo
     a.y+a.height+pad<b.y||b.y+b.height+pad<a.y;
  });
 }
-export function pageNeedsEvidence(retailer:string,text:string,candidateCount:number):boolean{
- if(retailer==="lidl"||candidateCount>0)return false;
- return !text.trim()||/\d{1,4}[,.]\d{2}/.test(text);
+export function pageNeedsEvidence(_retailer:string,text:string,candidateCount:number):boolean{
+ if(candidateCount>0)return false;
+ return !text.trim()||/\d{1,4}(?:[,.]\d{2}|[,.][-–])/.test(text);
 }
+

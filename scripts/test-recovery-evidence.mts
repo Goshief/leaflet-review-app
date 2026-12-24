@@ -10,6 +10,9 @@ assert.equal(canAppendEvidence(row("new",80),[{candidate_key:"old"}],true),false
 assert.equal(pageNeedsEvidence("kaufland","Jablka 19,90",0),true);
 assert.equal(pageNeedsEvidence("albert","",0),true);
 assert.equal(pageNeedsEvidence("billa","Otevírací doba",0),false);
-assert.equal(pageNeedsEvidence("lidl","Jablka 19,90",0),false);
+assert.equal(pageNeedsEvidence("lidl","Jablka 19,90",0),true);
 assert.equal(pageNeedsEvidence("tesco","Jablka 19,90",1),false);
+assert.equal(pageNeedsEvidence("lidl","",0),true);
+assert.equal(pageNeedsEvidence("rossmann","Mýdlo 39,-",0),true);
 console.log("Append-only recovery safety checks passed");
+
