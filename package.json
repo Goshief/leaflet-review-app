@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3001",
     "catalog:excel": "node --experimental-strip-types scripts/export-catalog-excel.mts",
-    "build": "node scripts/check-reader.mjs && node --experimental-strip-types scripts/test-price-parts.mts && node --experimental-strip-types scripts/test-kaufland-layout.mts && node --experimental-strip-types scripts/test-recovery-evidence.mts && node --experimental-strip-types scripts/test-globus-official.mts && node --experimental-strip-types scripts/test-approval-policy.mts && node --experimental-strip-types scripts/check-globus-preview.mjs && next build && node lib/pdf/backfill-reader.mjs",
+    "build": "node --experimental-strip-types scripts/test-ocr-pdf-coordinates.mts && node scripts/check-reader.mjs && node --experimental-strip-types scripts/test-price-parts.mts && node --experimental-strip-types scripts/test-kaufland-layout.mts && node --experimental-strip-types scripts/test-recovery-evidence.mts && node --experimental-strip-types scripts/test-globus-official.mts && node --experimental-strip-types scripts/test-approval-policy.mts && node --experimental-strip-types scripts/test-printed-lidl.mts && node --experimental-strip-types scripts/check-globus-preview.mjs && next build && node lib/pdf/backfill-reader.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",

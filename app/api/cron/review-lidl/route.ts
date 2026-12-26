@@ -15,7 +15,7 @@ export async function GET(request:Request){
   if(!supabase) return Response.json({ok:false},{status:503});
   const stale=new Date(Date.now()-900000).toISOString();
   const {data,error}=await supabase.from("leaflet_documents")
-    .select("id,storage_bucket,storage_path,source_url,updated_at,processing_status")
+    .select("id,storage_bucket,storage_path,source_url,page_count,updated_at,processing_status")
     .eq("retailer_id","lidl").eq("storage_bucket","leaflet-intake")
     .like("storage_path","lidl/remote-catalog-%.pdf").gte("valid_to",todayPrague())
     .or("processing_status.eq.downloaded,and(processing_status.eq.processing,updated_at.lt."+stale+")")
@@ -31,7 +31,7 @@ export async function GET(request:Request){
   try{
     const bytes=await pdfBytes(data.source_url??"");
     const result=await processLeafletPdf({supabase,bucket:data.storage_bucket,path:data.storage_path,
-      retailer:"lidl",sourceUrl:data.source_url,bytes,catalogLidl:true});
+      retailer:"lidl",sourceUrl:data.source_url,bytes,catalogLidl:true,expectedPageCount:data.page_count,expectedLeafletId:data.id});
     return Response.json({ok:true,id:data.id,pages:result.leaflet.processed_pages,candidates:result.leaflet.candidate_count});
   }catch{
     await supabase.from("leaflet_documents").update({processing_status:"downloaded",

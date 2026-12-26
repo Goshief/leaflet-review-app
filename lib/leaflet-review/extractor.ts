@@ -1,6 +1,7 @@
 import type { OcrWord } from "../ocr/types.ts";
 import { clusterIntoLines, unionWordsBBox } from "../ocr/price-anchors.ts";
 import { parsePriceText } from "../ocr/price-parse.ts";
+import { isNonProductName } from "./approval-policy.ts";
 
 export const EXTRACTOR_VERSION = "leaflet-layout-v28";
 
@@ -23,7 +24,7 @@ function makeLine(ws:OcrWord[],medianH:number):Line{const b=bboxOf(ws,0);const h
 function lineObjects(words:OcrWord[],medianH:number):Line[]{const rows=clusterIntoLines(words,Math.max(4,medianH*.52));const out:Line[]=[];const gapLimit=Math.max(12,medianH*1.65);for(const row of rows){const sorted=row.slice().sort((a,b)=>a.x-b.x);let current:OcrWord[]=[];let previous:OcrWord|null=null;for(const word of sorted){if(previous&&word.x-(previous.x+previous.w)>gapLimit){if(current.length)out.push(makeLine(current,medianH));current=[];}current.push(word);previous=word;}if(current.length)out.push(makeLine(current,medianH));}return out.filter(l=>l.text);}
 function cleanNameText(text:string):string{return text.replace(/\b\d{1,3}[,.]\d{2}\/?\b/g," ").replace(/-?\d+\s*%/g," ").replace(/\b(?:běžná cena|původní cena|s klubem|bez klubu|s kartou|bez karty|billa klub|cena při koupi|cena za \d+\s*(?:g|kg|ml|l|ks)|cena za|při koupi(?: balení)?|od \d+ ks|naše cena)\b/gi," ").replace(/\s+/g," ").trim();}
 function normalizeNameArtifacts(text:string):string{return text.replace(/([\p{L}])\1{2,}/gu,"$1").replace(/^remium\s+(?=[A-ZÁ-Ž])/u,"").replace(/\s+/g," ").trim();}
-function isNameText(s:string){const raw=s.trim();const t=raw.replace(PACK_RE," ").replace(/\bbalení,?\b/gi," ").replace(/\s+/g," ").trim();if(t.length<3||t.length>140||GENERIC.test(t)||PROMO_ONLY.test(t)||NAME_NOISE.test(t)||DATE_TEXT.test(t)||UNIT_PRICE_PREFIX.test(t)||SLOGAN.test(t))return false;if(/^[-–—+\d\s.,%/=]+$/.test(t))return false;if(/^(?:\d+(?:[.,]\d+)?\s*)?(?:g|kg|ml|l|ks|m)\b/i.test(t))return false;if(/\b(?:kč|kc)\b/i.test(t)||BAD_NAME_FRAGMENT.test(t))return false;return/[A-Za-zÁ-ž]{3}/.test(t);}
+function isNameText(s:string){const raw=s.trim();if(isNonProductName(raw))return false;const t=raw.replace(PACK_RE," ").replace(/\bbalení,?\b/gi," ").replace(/\s+/g," ").trim();if(t.length<3||t.length>140||GENERIC.test(t)||PROMO_ONLY.test(t)||NAME_NOISE.test(t)||DATE_TEXT.test(t)||UNIT_PRICE_PREFIX.test(t)||SLOGAN.test(t))return false;if(/^[-–—+\d\s.,%/=]+$/.test(t))return false;if(/^(?:\d+(?:[.,]\d+)?\s*)?(?:g|kg|ml|l|ks|m)\b/i.test(t))return false;if(/\b(?:kč|kc)\b/i.test(t)||BAD_NAME_FRAGMENT.test(t))return false;return/[A-Za-zÁ-ž]{3}/.test(t);}
 function globalLineForWord(lines:Line[],word:OcrWord){return lines.find(l=>l.words.includes(word))??null;}
 function isSecondaryPriceLine(line:Line|null,raw:string){if(!line)return false;const t=line.text;if(UNIT_PRICE_PREFIX.test(t))return true;if(/\b(?:běžná cena|původní cena|bez klubu|s klubem|bez karty|s kartou|cena za 100|cena za 1\s*(?:kg|l|m|ks)|zbytek\s*týdne|po\s+zbytek|více\s+víkendových|100\s*(?:g|ml)\s*=)\b/i.test(t))return true;const prices=[...t.matchAll(/\b\d{1,3}[,.]\d{2}\b/g)].map(m=>m[0]);return prices.length>1&&!prices.includes(raw.replace(/\/$/,""));}
 function lineTouchesX(line:Line,x:number,pad=64){const b=line.bbox;if(!b)return false;return b.x1>=x-pad&&b.x0<=x+pad;}

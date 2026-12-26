@@ -16,3 +16,13 @@ assert.equal(extractLeafletCandidates([word("(=1 kg",10,35,25,15),word("29,90",3
 const large=extractLeafletCandidates([...words.slice(0,3),word("1299,90",100,35,60,30)],meta);
 assert.equal(large[0].price_sale,1299.9);
 console.log("Kaufland regression checks passed");
+
+const noisy=extractLeafletCandidates([word("pouze",100,60,35,10),word("CENA S XTRA",95,49,65,10),word("29,90",100,35,35,15)],meta);
+assert.equal(noisy.length,1);assert.equal(noisy[0].product_name,null);
+const validName=extractLeafletCandidates([word("Jablka",100,75,35,10),word("pouze",100,60,35,10),word("29,90",100,35,35,15)],meta);
+assert.equal(validName[0].product_name,"Jablka");
+
+const ocrLabel=extractLeafletCandidates([word("BEZ APLIKACE",100,60,90,10),word("29,90",100,35,35,15)],meta);
+assert.ok(ocrLabel.every(row=>!row.product_name),"OCR promotion label cannot become a product name");
+const ocrReal=extractLeafletCandidates([word("Jablka",100,75,35,10),word("BEZ APLIKACE",100,60,90,10),word("29,90",100,35,35,15)],meta);
+assert.equal(ocrReal[0]?.product_name,"Jablka");

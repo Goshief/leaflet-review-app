@@ -27,7 +27,7 @@ class NapiCanvasFactory {
   }
 }
 
-async function loadPdfDocument(bytes: Uint8Array) {
+export async function loadPdfDocument(bytes: Uint8Array) {
   // PDF.js may resolve its own optional canvas version. Keep paths, image data
   // and the canvas factory from the same native module to avoid native crashes.
   Object.assign(globalThis, { DOMMatrix, ImageData, Path2D });
