@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {lidlLayout,reviewLidlPage} from "../lib/leaflet-review/lidl-layout.ts";
+import {preparePrintedLidl} from "../lib/leaflet-review/printed-lidl.ts";
+import type {OcrWord} from "../lib/ocr/types.ts";
+const word=(text:string,x:number,y:number,w:number,h:number):OcrWord=>({text,x,y,w,h});
+const words=[word("Jogurt",20,260,53,13),word("200 g,",20,240,40,10),word("100 g = 10,00 Kč",20,230,110,10),word("Super",20,210,65,21),word("cena",20,189,55,21),word("20.00",20,140,100,47),word("Nabídka zboží platí od 21. 12. do 27. 12. 2026",20,10,360,9)];
+const dates={from:"2026-12-21",to:"2026-12-27"};
+const edition={...dates,id:"fixture",pageCount:52,expectedPageCount:52,sha256:"a".repeat(64),sourceUrl:"https://assets.leaflets.schwarz/leaflets/pdfs/fixture.pdf"};
+const candidate=(ws=words)=>{const rows=lidlLayout(ws,24,dates)!;assert.ok(rows?.length);reviewLidlPage(ws,rows,24,dates,false);return rows[0]!;};
+const good=candidate();assert.equal(preparePrintedLidl(good,words,edition),true);
+assert.equal(good.price_per_unit,10);assert.equal(good.item_valid_to,null);assert.equal(good.field_evidence.printed_page_valid_to,dates.to);
+for(const changed of [{expectedPageCount:48},{sourceUrl:"https://example.com/fixture.pdf"},{sha256:"missing"}])assert.equal(preparePrintedLidl(candidate(),words,{...edition,...changed}),false);
+for(const changed of [{status:"quarantine" as const},{item_valid_to:"2026-12-24"},{price_sale:21},{price_standard:30},{loyalty_required:true},{pack_qty:2},{product_name:"Jiný výrobek"}])assert.equal(preparePrintedLidl({...candidate(),...changed},words,edition),false);
+const incorrect=words.map(w=>w.text==="100 g = 10,00 Kč"?{...w,text:"100 g = 11,00 Kč"}:w);
+assert.equal(preparePrintedLidl(candidate(incorrect),incorrect,edition),false);
+assert.equal(preparePrintedLidl(candidate(),words.filter(w=>w.text!=="Super"),edition),false);
+console.log("Printed Lidl: verification and all rejection checks passed");
