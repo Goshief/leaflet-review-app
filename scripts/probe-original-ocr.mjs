@@ -12,11 +12,7 @@ registerHooks({resolve(specifier, context, nextResolve) {
     throw error;
   }
 }});
-const { DOMMatrix, ImageData, Path2D } = await import("@napi-rs/canvas");
-Object.assign(globalThis, {DOMMatrix, ImageData, Path2D});
-const worker=await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
-globalThis.pdfjsWorker={WorkerMessageHandler:worker.WorkerMessageHandler};
-const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
+const {loadPdfDocument}=await import("../lib/pdf/render-pages-node.ts");
 const {readFreeOcrPage}=await import("../lib/leaflet-review/free-ocr-page.ts");
 const {extractLeafletCandidates}=await import("../lib/leaflet-review/extractor.ts");
 const {isNonProductName}=await import("../lib/leaflet-review/approval-policy.ts");
@@ -46,13 +42,16 @@ for(const f of fixtures){
   const result={retailer:f.retailer,page:f.page,verifiedEdition:false,candidates:[],error:null};
   let doc;
   try{
-    doc=await pdfjs.getDocument({data:await original(f.url)}).promise;
+    console.log("Fetching original",f.retailer,f.page);
+    doc=await loadPdfDocument(await original(f.url));
+    console.log("PDF opened",f.retailer,doc.numPages);
     assert.equal(doc.numPages,f.pages,"Edition page count changed");
     const first=await doc.getPage(1);
     const text=textItemsToOcrWords((await first.getTextContent()).items).text;
     assert.equal(createHash("sha256").update(text).digest("hex"),f.hash,"Edition first page changed");
     result.verifiedEdition=true;
     const page=await doc.getPage(f.page);
+    console.log("Edition checked; invoking OCR",f.retailer,f.page);
     const words=await readFreeOcrPage(page);
     const extracted=extractLeafletCandidates(joinPriceParts(f.retailer,words),{pageNo:f.page,retailer:f.retailer,validFrom:f.validFrom,validTo:f.validTo});
     result.wordCount=words.length;

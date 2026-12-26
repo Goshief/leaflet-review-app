@@ -46,7 +46,7 @@ async function markPageFailed(s:any,leafletId:string,pageNo:number,error:unknown
 
 export async function processLeafletPdf(args:{supabase:any;bucket:string;path:string;retailer:string;sourceUrl:string|null;catalogLidl?:boolean;fillEmptyPages?:boolean;appendOnly?:boolean;allowOccupied?:boolean;expectedPageCount?:number|null;expectedLeafletId?:string;freeOcrRecovery?:boolean;bytes?:Uint8Array;page?:number|null;force?:boolean;failPageForTest?:number|null}){
  const s=args.supabase;let bytes=args.bytes;if(!bytes){const{data,error}=await s.storage.from(args.bucket).download(args.path);if(error||!data)throw new Error(error?.message||"PDF nebylo nalezeno.");bytes=new Uint8Array(await data.arrayBuffer());}
- const doc=await loadPdfDocument(bytes);
+ const doc=args.freeOcrRecovery ? await (await import("@/lib/pdf/render-pages-node")).loadPdfDocument(bytes) : await loadPdfDocument(bytes);
  try{
   if(args.expectedPageCount!=null && doc.numPages!==args.expectedPageCount)throw new Error("edition_page_count_changed");
   if(args.freeOcrRecovery){
