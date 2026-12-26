@@ -1,0 +1,29 @@
+name: Read-only original leaflet OCR probe
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-probe:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 46 && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: node --experimental-strip-types scripts/test-approval-policy.mts
+      - run: node --experimental-strip-types scripts/test-kaufland-layout.mts
+      - run: node --experimental-strip-types scripts/test-ocr-pdf-coordinates.mts
+      - run: node scripts/probe-original-ocr.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-ocr-review-evidence
+          path: ocr-source-results/
+          retention-days: 3

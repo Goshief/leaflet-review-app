@@ -88,17 +88,8 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
     // OCR is evidence for review, not permission to publish a guessed price.
     if(args.freeOcrRecovery && !extracted.some(row=>row.product_name&&!isNonProductName(row.product_name)&&row.price_sale&&row.source_bbox)){
       extracted.length=0;
-      const pdfPage=await doc.getPage(pageNo);
-      if(pdfPage.rotate!==0)throw new Error("OCR recovery requires an unrotated page");
-      const original=pdfPage.getViewport({scale:1});
-      const scale=2000/Math.max(original.width,original.height);
-      const viewport=pdfPage.getViewport({scale});
-      const {createCanvas}=await import("@napi-rs/canvas");
-      const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
-      await pdfPage.render({canvasContext:canvas.getContext("2d") as never,viewport}).promise;
-      const {extractWordsFromLeafletImageBuffer}=await import("@/lib/ocr/tiled-extract");
-      const {ocrPdfWords}=await import("./ocr-pdf-coordinates");
-      const words=ocrPdfWords(await extractWordsFromLeafletImageBuffer(canvas.toBuffer("image/png"),{columns:2,rows:2,overlap:48,scale:1.3}),viewport);
+      const {readFreeOcrPage}=await import("./free-ocr-page");
+      const words=await readFreeOcrPage(await doc.getPage(pageNo));
       const recovered=extractLeafletCandidates(joinPriceParts(args.retailer,words),{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer});
       for(const candidate of recovered){
         const row=applyCandidateQuality(applyPromoEvidence(applyVariantEvidence(applyBrandAliases(candidate,brandAliases)),words));
