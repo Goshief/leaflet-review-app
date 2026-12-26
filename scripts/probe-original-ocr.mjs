@@ -55,6 +55,14 @@ for(const f of fixtures){
     const words=await readFreeOcrPage(page);
     const extracted=extractLeafletCandidates(joinPriceParts(f.retailer,words),{pageNo:f.page,retailer:f.retailer,validFrom:f.validFrom,validTo:f.validTo});
     result.wordCount=words.length;
+    // Existing OCR extraction runs in image pixels, not PDF point units. Compare
+    // both geometries on the same recognized text; this does not change production.
+    const viewport=page.getViewport({scale:1});
+    const imageScale=2000/Math.max(viewport.width,viewport.height);
+    const pixelWords=words.map(w=>({...w,x:w.x*imageScale,y:w.y*imageScale,w:w.w*imageScale,h:w.h*imageScale}));
+    const pixelCandidates=extractLeafletCandidates(joinPriceParts(f.retailer,pixelWords),{pageNo:f.page,retailer:f.retailer,validFrom:f.validFrom,validTo:f.validTo});
+    result.pixelGeometryCandidates=pixelCandidates.filter(r=>r.product_name&&!isNonProductName(r.product_name)&&r.price_sale&&r.source_bbox).map(r=>({name:r.product_name,price:r.price_sale,pack:r.pack_text,box:r.source_bbox,status:'quarantine'}));
+    result.geometryDiagnostics={pdfAnchorCount:extracted.length,pixelAnchorCount:pixelCandidates.length,scale:imageScale,pdfPriceSamples:words.filter(w=>/\\d[,.]\\d{2}/.test(w.text)).map(w=>({text:w.text,height:Math.round(w.h*100)/100})).slice(0,40)};
     result.candidates=extracted.filter(r=>r.product_name&&!isNonProductName(r.product_name)&&r.price_sale&&r.source_bbox).map(r=>({name:r.product_name,price:r.price_sale,pack:r.pack_text,box:r.source_bbox,status:"quarantine"}));
     assert.ok(words.length,"OCR found no text");
     assert.ok(result.candidates.length,"OCR established no candidate blocks (manual source review is required)");
