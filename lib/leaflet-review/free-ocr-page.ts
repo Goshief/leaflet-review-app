@@ -11,6 +11,6 @@ export async function readFreeOcrPage(pdfPage: PDFPageProxy) {
   const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
   await pdfPage.render({canvasContext:canvas.getContext("2d") as never,viewport}).promise;
   const {extractWordsFromLeafletImageBuffer}=await import("../ocr/tiled-extract.ts");
-  const words=ocrPdfWords(await extractWordsFromLeafletImageBuffer(canvas.toBuffer("image/png"),{columns:2,rows:2,overlap:48,scale:1.3}),viewport);
+  const words=ocrPdfWords(await extractWordsFromLeafletImageBuffer(canvas.toBuffer("image/png")),viewport);
   return words;
 }

@@ -16,6 +16,7 @@ const {loadPdfDocument}=await import("../lib/pdf/render-pages-node.ts");
 const {readFreeOcrPage}=await import("../lib/leaflet-review/free-ocr-page.ts");
 const {extractLeafletCandidates}=await import("../lib/leaflet-review/extractor.ts");
 const {isNonProductName}=await import("../lib/leaflet-review/approval-policy.ts");
+const {findPriceAnchors}=await import("../lib/ocr/price-anchors.ts");
 const {joinPriceParts}=await import("../lib/leaflet-review/price-parts.ts");
 const {textItemsToOcrWords}=await import("../lib/pdf/text-words.ts");
 
@@ -62,7 +63,7 @@ for(const f of fixtures){
     const pixelWords=words.map(w=>({...w,x:w.x*imageScale,y:w.y*imageScale,w:w.w*imageScale,h:w.h*imageScale}));
     const pixelCandidates=extractLeafletCandidates(joinPriceParts(f.retailer,pixelWords),{pageNo:f.page,retailer:f.retailer,validFrom:f.validFrom,validTo:f.validTo});
     result.pixelGeometryCandidates=pixelCandidates.filter(r=>r.product_name&&!isNonProductName(r.product_name)&&r.price_sale&&r.source_bbox).map(r=>({name:r.product_name,price:r.price_sale,pack:r.pack_text,box:r.source_bbox,status:'quarantine'}));
-    result.geometryDiagnostics={pdfAnchorCount:extracted.length,pixelAnchorCount:pixelCandidates.length,scale:imageScale,pdfPriceSamples:words.filter(w=>/\\d[,.]\\d{2}/.test(w.text)).map(w=>({text:w.text,height:Math.round(w.h*100)/100})).slice(0,40)};
+    result.geometryDiagnostics={pdfAnchorCount:extracted.length,pixelAnchorCount:pixelCandidates.length,scale:imageScale,originalOcrPriceAnchorCount:findPriceAnchors(pixelWords).length,pdfPriceSamples:words.filter(w=>/\d[,.]\d{2}/.test(w.text)).map(w=>({text:w.text,height:Math.round(w.h*100)/100})).slice(0,40)};
     result.candidates=extracted.filter(r=>r.product_name&&!isNonProductName(r.product_name)&&r.price_sale&&r.source_bbox).map(r=>({name:r.product_name,price:r.price_sale,pack:r.pack_text,box:r.source_bbox,status:"quarantine"}));
     assert.ok(words.length,"OCR found no text");
     assert.ok(result.candidates.length,"OCR established no candidate blocks (manual source review is required)");
