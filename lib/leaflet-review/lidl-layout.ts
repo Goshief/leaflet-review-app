@@ -79,24 +79,58 @@ export function lidlLayout(words:OcrWord[],page:number,dates:{from:string|null;t
   return result;
 }
 
+/** Read a unique printed page-wide date range, including explicitly split years.
+ * Multiple distinct footers or invalid dates are ambiguous and stay in review. */
+export function parseLidlPageValidity(text:string, dates:{from:string|null;to:string|null}):{from:string;to:string}|null {
+  if(!dates.from || !dates.to) return null;
+  const docFrom=Date.parse(dates.from),docTo=Date.parse(dates.to);
+  if(!Number.isFinite(docFrom)||!Number.isFinite(docTo)||docTo<docFrom)return null;
+  const date=(year:number,month:number,day:number)=>{
+    const d=new Date(Date.UTC(year,month-1,day));
+    return d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day?d:null;
+  };
+  const pattern=/Nabídka zboží platí od\s+(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(20\d{2}))?\s+do\s+(\d{1,2})\.\s*(\d{1,2})\.(?:\s*(20\d{2}))?/giu;
+  const matches=[...text.matchAll(pattern)];
+  if(!matches.length)return null;
+  const found=new Map<string,{from:string;to:string}>();
+  for(const m of matches){
+    const years=m[3]?[Number(m[3])]:[...new Set([Number(dates.from.slice(0,4)),Number(dates.to.slice(0,4))])];
+    const possible=[];
+    for(const y of years){
+      const from=date(y,Number(m[2]),Number(m[1]));
+      if(!from)continue;
+      let endYear=Number(m[6]??y);
+      if(!m[6]&&(Number(m[5])<Number(m[2])||(Number(m[5])===Number(m[2])&&Number(m[4])<Number(m[1]))))endYear++;
+      const to=date(endYear,Number(m[5]),Number(m[4]));
+      if(!to||to<from||to.getTime()-from.getTime()>31*86400000||from.getTime()>docTo||to.getTime()<docFrom)continue;
+      possible.push({from:from.toISOString().slice(0,10),to:to.toISOString().slice(0,10)});
+    }
+    if(possible.length!==1)return null;
+    const value=possible[0]!;
+    found.set(value.from+"|"+value.to,value);
+  }
+  return found.size===1?[...found.values()][0]!:null;
+}
+
 // Keep unknown prices visible to the reviewer without guessing a product.
 export function reviewLidlPage(words:OcrWord[], rows:ExtractedCandidate[], page:number,
   dates:{from:string|null;to:string|null}, fallback:boolean) {
   const text=words.map(w=>w.text).join(" ").replace(/\s+/g," ");
-  const range=text.match(/Nabídka zboží platí od (\d+)\. *(\d+)\. do (\d+)\. *(\d+)\.(?: (20\d{2}))?/i);
-  let expiry:string|null=null;
-  if(range && dates.from && dates.from.slice(5)===range[2]!.padStart(2,"0")+"-"+range[1]!.padStart(2,"0")){
-    const year=Number(range[5]??dates.from.slice(0,4));
-    const end=new Date(Date.UTC(year,Number(range[4])-1,Number(range[3])));
-    if(end.getUTCMonth()===Number(range[4])-1 && end.getUTCDate()===Number(range[3]) &&
-       end.getTime()>=Date.parse(dates.from) && end.getTime()-Date.parse(dates.from)<=31*86400000)
-      expiry=end.toISOString().slice(0,10);
-  }
+  const validity=parseLidlPageValidity(text,dates);
+  const expiry=validity?.to??null;
+  const fullEdition=!!validity&&validity.from===dates.from&&validity.to===dates.to;
+  const itemDateException=/platí do\s*\d|platí pouze|platí od\s*\d/i.test(text.replace(/Nabídka zboží platí od/gi,""));
   const risky=/známek|při koupi|[0-9]\s*\+\s*[0-9]\s*zdarma|pouze online|outlet|platí do\s*\d|aktivuj kup|(?:ml|kg|g|l)\s*\/\s*\d+\s*(?:ml|kg|g|l)\b/i.test(text);
   for(const row of rows){
-    if(expiry) row.item_valid_to=expiry;
+    if(validity){
+      row.field_evidence={...row.field_evidence,printed_page_validity:validity};
+      if(!itemDateException){
+        row.item_valid_to=validity.to;
+        if(!fullEdition)row.item_valid_from=validity.from;
+      }
+    }
     const duplicate=rows.some(other=>other!==row && other.product_name===row.product_name && other.price_sale===row.price_sale);
-    if(fallback || risky || duplicate || !expiry || expiry!==dates.to){
+    if(fallback || risky || itemDateException || duplicate || !fullEdition){
       row.status="quarantine";
       row.review_reason=duplicate?"Ověř opakovanou položku proti viditelné stránce PDF.":
         "Ověř rozložení, podmínky a platnost na stránce PDF. "+(row.review_reason??"");
@@ -115,9 +149,9 @@ export function reviewLidlPage(words:OcrWord[], rows:ExtractedCandidate[], page:
       source_bbox:area([w]),source_text:w.text,product_name:null,brand:null,variant:null,
       pack_qty:null,pack_unit:null,pack_unit_qty:null,pack_text:null,price_sale:price,price_standard:null,
       price_loyalty:null,price_without_loyalty:null,price_per_unit:null,price_per_unit_unit:null,
-      leaflet_valid_from:dates.from,leaflet_valid_to:dates.to,item_valid_from:null,item_valid_to:expiry,
+      leaflet_valid_from:dates.from,leaflet_valid_to:dates.to,item_valid_from:validity&&!fullEdition&&!itemDateException?validity.from:null,item_valid_to:itemDateException?null:expiry,
       loyalty_required:null,promo_label:null,promo_condition:null,minimum_quantity:null,
-      field_evidence:{price_sale:evidence(w.text,[w])},extraction_payload:{layout:"unmatched"},
+      field_evidence:{price_sale:evidence(w.text,[w]),...(validity?{printed_page_validity:validity}:{})},extraction_payload:{layout:"unmatched"},
       extractor_version:"lidl-unmatched-v1",confidence:0.1,status:"quarantine",
       review_reason:"Cena bez spolehlivě přiřazeného výrobku. Ověř v PDF."});
   }
@@ -214,3 +248,4 @@ function recoverCaptions(words:OcrWord[], rows:ExtractedCandidate[]) {
     row.review_reason="Název podle polohy popisku. Ponecháno v karanténě pro ověření podmínek.";
   }
 }
+
