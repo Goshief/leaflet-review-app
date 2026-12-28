@@ -1,5 +1,6 @@
 import {canAppendEvidence,pageNeedsEvidence,safeIncompletePages} from "./recovery-evidence";
 import {recoverPennyPrintedPair} from "./penny-printed-pair";
+import {attachPrintedBlocks} from "./printed-block-import";
 import {applyCandidateQuality} from "./quality-resolver";
 import {joinPriceParts} from "./price-parts";
 import { lidlLayout, reviewLidlPage } from "./lidl-layout";
@@ -46,7 +47,8 @@ async function markPageFailed(s:any,leafletId:string,pageNo:number,error:unknown
 
 export async function processLeafletPdf(args:{supabase:any;bucket:string;path:string;retailer:string;sourceUrl:string|null;catalogLidl?:boolean;fillEmptyPages?:boolean;retryIncomplete?:boolean;appendOnly?:boolean;allowOccupied?:boolean;expectedPageCount?:number|null;expectedLeafletId?:string;bytes?:Uint8Array;page?:number|null;force?:boolean;failPageForTest?:number|null}){
  const s=args.supabase;let bytes=args.bytes;if(!bytes){const{data,error}=await s.storage.from(args.bucket).download(args.path);if(error||!data)throw new Error(error?.message||"PDF nebylo nalezeno.");bytes=new Uint8Array(await data.arrayBuffer());}
- const doc=await loadPdfDocument(bytes);
+ const sourceSha=createHash("sha256").update(bytes).digest("hex");
+  const doc=await loadPdfDocument(bytes);
  try{
   if(args.expectedPageCount!=null && doc.numPages!==args.expectedPageCount)throw new Error("edition_page_count_changed");
   const brandAliases=await loadBrandAliases(s);const importId=await ensureImport(s,{bucket:args.bucket,path:args.path,retailer:args.retailer,sourceUrl:args.sourceUrl});let firstText="";for(let p=1;p<=Math.min(2,doc.numPages);p++)firstText+=(await pageWords(doc,p)).text+" ";const extractedValidity=parseValidity(firstText,args.path,args.sourceUrl);const{data:storedDocument,error:storedDocumentError}=await s.from("leaflet_documents").select("id,valid_from,valid_to,internal_leaflet_key,filename").eq("storage_bucket",args.bucket).eq("storage_path",args.path).maybeSingle();if(storedDocumentError)throw new Error("existing leaflet validity: "+storedDocumentError.message);if(args.expectedLeafletId && storedDocument?.id!==args.expectedLeafletId)throw new Error("edition_identity_changed");const validity=preserveCatalogValidity(args.catalogLidl?{from:null,to:null,source:null}:extractedValidity,{from:storedDocument?.valid_from??null,to:storedDocument?.valid_to??null});const filename=(args.catalogLidl && storedDocument?.filename)||args.path.split("/").pop()||args.path;const internalKey=(args.catalogLidl && storedDocument?.internal_leaflet_key)||`${args.retailer}:${createHash("sha1").update(`${args.bucket}/${args.path}`).digest("hex")}`;
@@ -94,6 +96,7 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
         }
       }
     }
+    if(args.retailer.toLowerCase()!=="lidl")attachPrintedBlocks(extracted,page.words,args.retailer,{sourceSha,pageHash:createHash("sha256").update(page.text).digest("hex"),pageNo,from:validity.from,to:validity.to});
     // One explicitly selected page per request. Never send a PDF during batch jobs.
     if (args.page === pageNo && process.env.LEAFLET_VISION_RECOVERY === "1") {
       const pdfPage = await doc.getPage(pageNo);
