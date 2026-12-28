@@ -23,5 +23,20 @@ export function canAppendEvidence(candidate:Row,existing:Row[],allowOccupied:boo
 }
 export function pageNeedsEvidence(retailer:string,text:string,candidateCount:number):boolean{
  if(retailer==="lidl"||candidateCount>0)return false;
+ // Penny's assortment-only advert uses a single starting price with no
+ // product-specific price. Other ambiguous/no-text pages remain blocked.
+ const normalized=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+ const prices=normalized.match(/\b\d{1,4}[,.]\d{2}\b/g)??[];
+ if(retailer==="penny"&&prices.length===1&&/\bu nas v nabidce za cenu jiz od\s+\d{1,4}[,.]\d{2}\s*kc\b/.test(normalized))return false;
  return !text.trim()||/\d{1,4}[,.]\d{2}/.test(text);
+}
+
+/** A failed catalog page may be retried only when no candidate exists there.
+ * Every completed page's saved hash must be checked against the source first. */
+export function safeIncompletePages(states:{page_no:number;status:string;source_text_hash?:string|null}[],occupied:number[],pageCount:number):number[]{
+ if(states.length!==pageCount||new Set(states.map(s=>s.page_no)).size!==pageCount||states.some(s=>!Number.isInteger(s.page_no)||s.page_no<1||s.page_no>pageCount))throw new Error("edition_page_count_changed");
+ if(!states.some(s=>s.status==="completed")||states.some(s=>s.status==="completed"&&!/^[a-f0-9]{64}$/.test(s.source_text_hash??"")))throw new Error("edition_identity_changed");
+ const incomplete=states.filter(s=>s.status!=="completed").map(s=>s.page_no);
+ if(incomplete.some(n=>occupied.includes(n)))throw new Error("Page changed while recovering");
+ return incomplete;
 }
