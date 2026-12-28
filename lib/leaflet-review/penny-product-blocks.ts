@@ -19,7 +19,7 @@ function lines(words:OcrWord[]):Line[]{
 }
 export function findPennyProductBlocks(words:OcrWord[]){
  const ls=lines(words),anchors=words.filter(w=>w.h>=16.5&&/^\d{1,4}[,.]\d{2}$/.test(w.text));
- const result=[];
+ const result: {anchor:{x:number;y:number;raw:string};name:string;detail:string;packText:string;qty:number;packUnit:string;unitPrice:number;unitBasis:string;sale:number;old:number|null;box:ReturnType<typeof bbox>;nameBox:ReturnType<typeof bbox>;packBox:ReturnType<typeof bbox>;unitBox:ReturnType<typeof bbox>;warnings:string[]}[]=[];
  for(const u of ls){const m=unit.exec(u.text);if(!m)continue;
   const basis=/^(100|1)\s*(g|kg|ml|l|ks)$/i.exec(m[1]!)!;
   let p=u,prefix=u.text.slice(0,m.index).replace(/[|\s]+$/,"");
