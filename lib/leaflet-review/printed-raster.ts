@@ -22,15 +22,29 @@ export async function verifyPennyRasterPage(image:RasterImage,pdfWidth:number,pd
  const candidates=blocks.filter(b=>!b.warnings.length&&b.name.length>=5&&b.priceBox&&b.packBox);
  const result: {block:PennyPrintedBlock;proof:ReturnType<typeof rasterProof>;ocr:{caption:string;pack:string;price:string}}[]=[];
  for(let start=0;start<candidates.length;start+=12){
-  const group=candidates.slice(start,start+12);const rowHeight=210,colWidth=520,canvas=createCanvas(3*colWidth,rowHeight*group.length);
+  const group=candidates.slice(start,start+12);const rowHeight=160,colWidth=440,canvas=createCanvas(3*colWidth,rowHeight*group.length);
   const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
   function paste(b:Box,row:number,col:number){
    const sx=image.width/pdfWidth,sy=image.height/pdfHeight,pad=1.5;
    const left=Math.max(0,(b.x-pad)*sx),top=Math.max(0,(pdfHeight-b.y-b.height-pad)*sy);
    const w=Math.min(image.width-left,(b.width+2*pad)*sx),h=Math.min(image.height-top,(b.height+2*pad)*sy);
    if(w<=0||h<=0)return;
-   const fit=Math.min((colWidth-16)/w,(rowHeight-14)/h,2.4);
-   ctx.drawImage(image as Parameters<typeof ctx.drawImage>[0],left,top,w,h,col*colWidth+8,row*rowHeight+7,w*fit,h*fit);
+   // Convert isolated coloured print to black on white before recognition.
+   // Fixed glyph scale avoids sparse-text OCR treating the montage as huge display signs.
+   const targetH=col===2?64:Math.min(145,Math.max(31,b.height*5.2));
+   const fit=Math.min((colWidth-16)/w,targetH/h);
+   const tw=Math.max(1,Math.round(w*fit)),th=Math.max(1,Math.round(h*fit));
+   const tile=createCanvas(tw,th),tc=tile.getContext("2d");
+   tc.drawImage(image as Parameters<typeof ctx.drawImage>[0],left,top,w,h,0,0,tw,th);
+   const px=tc.getImageData(0,0,tw,th),d=px.data,hist=new Array<number>(256).fill(0);
+   const lum=(i:number)=>Math.round(.2126*d[i]!+.7152*d[i+1]!+.0722*d[i+2]!);
+   let sum=0,border=0,borderCount=0;
+   for(let i=0;i<d.length;i+=4){const g=lum(i);hist[g]=(hist[g]??0)+1;sum+=g;const k=i/4,x=k%tw,y=Math.floor(k/tw);if(x<2||y<2||x>=tw-2||y>=th-2){border+=g;borderCount++;}}
+   let lo=0,loSum=0,max=-1,threshold=128;
+   for(let k=0;k<256;k++){lo+=hist[k]!;loSum+=k*hist[k]!;const hi=tw*th-lo;if(!lo||!hi)continue;const v=lo*hi*(loSum/lo-(sum-loSum)/hi)**2;if(v>max){max=v;threshold=k;}}
+   const dark=borderCount>0&&border/borderCount<threshold;
+   for(let i=0;i<d.length;i+=4){const black=dark?lum(i)>threshold:lum(i)<=threshold;d[i]=d[i+1]=d[i+2]=black?0:255;d[i+3]=255;}
+   tc.putImageData(px,0,0);ctx.drawImage(tile,col*colWidth+8,row*rowHeight+7);
   }
   group.forEach((b,i)=>{paste(b.nameBox,i,0);paste(b.packBox,i,1);paste(b.priceBox,i,2);});
   const {data}=await worker.recognize(canvas.toBuffer("image/png"),{},{text:true,tsv:true,blocks:true});
