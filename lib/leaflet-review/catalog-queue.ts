@@ -1,12 +1,11 @@
 import {readCatalogSource,boundedBytes,MAX_CATALOG_PDF_BYTES,allowedCatalogDocument, type CatalogRetailer,todayPrague} from "@/lib/leaflet-monitor/public-catalog";
 import {processLeafletPdf} from "./processor";
+import {pennyPdfSource} from "./penny-pdf-source";
 import type {getSupabaseAdmin} from "@/lib/supabase/admin";
 
 export async function catalogBytes(store:CatalogRetailer,source:string){
   if (allowedCatalogDocument(store,source,"viewer")){
-    const match=new URL(source).pathname.match(/^\/PennyIntLeaflet\/CZ\/(\d\d_\d\d_20\d\d)_v[a-z]\/?$/);
-    if(!match) throw new Error("Unsupported edition");
-    source=new URL(source).origin+new URL(source).pathname.replace(/\/$/,"")+"/files/assets/common/downloads/"+match[1]+".pdf";
+    source=pennyPdfSource(source);
   } else if(!allowedCatalogDocument(store,source)) throw new Error("Unsupported PDF source");
   const response=await readCatalogSource(source,fetch,MAX_CATALOG_PDF_BYTES);
   const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);

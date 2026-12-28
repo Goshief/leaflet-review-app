@@ -170,7 +170,18 @@ function retailerScore(retailer: RetailerId, url: string, label: string) {
 export function discoverLeafletAssets(html: string, base: string, retailer: RetailerId, now = new Date()): LeafletAsset[] {
   const seen = new Set<string>();
   const candidates: LeafletAsset[] = [];
-  for (const link of links(html, base)) {
+  const sourceLinks = links(html, base);
+  // Penny renders the same URL on a large image and on a second button next
+  // to the printed validity. Prefer a complete date range for that edition,
+  // not a truncated date from the first image's surrounding markup.
+  function pennyCompleteRange(link: {url:string;label:string}): boolean {
+    const date = /\/PennyIntLeaflet\/CZ\/(\d{2})_(\d{2})_(20\d{2})_/.exec(link.url);
+    if (!date) return false;
+    const ranges = link.label.matchAll(/\b(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(20\d{2})\s*[-–—]\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.\s*20\d{2}\b/g);
+    return [...ranges].some(m => Number(m[1])===Number(date[1]) && Number(m[2])===Number(date[2]) && m[3]===date[3]);
+  }
+  if (retailer === "penny") sourceLinks.sort((a,b)=>Number(pennyCompleteRange(b))-Number(pennyCompleteRange(a)));
+  for (const link of sourceLinks) {
     if (isSelfLink(link.url, base) || seen.has(link.url) || hardRejectedUrl(link.url)) continue;
     seen.add(link.url);
     const score = retailerScore(retailer, link.url, link.label) + dateScore(`${link.label} ${link.url}`, now);
