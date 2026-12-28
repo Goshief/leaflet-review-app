@@ -10,3 +10,10 @@ for (const bad of ["http://files.rewe.co.at/PennyIntLeaflet/CZ/07_10_2026_tl2/",
   assert.throws(() => pennyPdfSource(bad), /Unsupported edition/);
 }
 console.log("PASS Penny dated viewer URLs including verified seasonal issue");
+
+import { collectPublicCatalog } from "../lib/leaflet-monitor/public-catalog.ts";
+const current = base + "27_12_2026_silvestr_qpalym/";
+const listing = '<a href="' + current + '">Leták</a> 27. 12. - 31. 1.' + ' '.repeat(1000) + '<p>27. 12. 2026 - 31. 12. 2026</p><a href="' + current + '">Prohlédnout</a>';
+const catalog=await collectPublicCatalog("penny",{today:"2026-12-28",fetchImpl:async()=>new Response(listing)});
+assert.deepEqual(catalog.leaflets.map(l=>[l.validFrom,l.validTo]), [["2026-12-27","2026-12-31"]]);
+console.log("PASS Penny complete printed validity takes precedence over truncated card");
