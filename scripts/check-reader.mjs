@@ -7,4 +7,7 @@ await cleanupReader({storage:{from:()=>bucket}},"2026-12-18");
 assert.deepEqual(gone,["1.webp","ready.json"].map(x=>"reader-webp-v1/2026-12-17/"+id+"/"+x));
 assert(!readerSource("lidl","https://assets.leaflets.schwarz.example.org/test.pdf"));
 assert(readerSource("penny","https://files.rewe.co.at/PennyIntLeaflet/CZ/16_12_2026_vc").endsWith("16_12_2026.pdf"));
+assert.equal(readerSource("penny","https://files.rewe.co.at/PennyIntLeaflet/CZ/27_12_2026_silvestr_qpalym/"),"https://files.rewe.co.at/PennyIntLeaflet/CZ/27_12_2026_silvestr_qpalym/files/assets/common/downloads/27_12_2026.pdf");
+assert.equal(readerSource("penny","https://evil.example/PennyIntLeaflet/CZ/27_12_2026_silvestr_qpalym/"),null);
+assert.equal(readerSource("penny","https://files.rewe.co.at/PennyIntLeaflet/CZ/invalid"),null);
 console.log("ok")
