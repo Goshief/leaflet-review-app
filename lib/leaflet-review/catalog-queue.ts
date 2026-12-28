@@ -21,7 +21,7 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
     .eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake")
     .like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague());
   const pending=recovery?(recovery.source?base.eq("source_url",recovery.source):base).eq("id",recovery.id).eq("page_count",recovery.pages).eq("processing_status",recovery.status):base
-    .or("processing_status.eq.downloaded,and(processing_status.eq.processing,updated_at.lt."+stale+")"+(retailer==="penny"?",processing_status.eq.failed":""));
+    .or("processing_status.eq.downloaded,and(processing_status.eq.processing,updated_at.lt."+stale+")"+(retailer!=="lidl"?",and(processing_status.eq.failed,updated_at.lt."+stale+",page_count.not.is.null)":""));
   const {data:docs,error}=await pending.order("updated_at").limit(100);
   if(error) return ({ok:false,error:"lookup_failed"});
   // Backfilled editions can have a stale document counter. Inspect the relation.
@@ -34,7 +34,7 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
     .select("id").maybeSingle();
   if(lockError) return ({ok:false,error:"claim_failed"});
   if(!claim) return ({ok:true,skipped:true});
-  const resumeIncomplete=!recovery&&retailer==="penny"&&data.processing_status==="failed"&&data.page_count!=null;
+  const resumeIncomplete=!recovery&&retailer!=="lidl"&&data.processing_status==="failed"&&data.page_count!=null;
   try{
     const bytes=await catalogBytes(retailer,data.source_url??"");
     const result=await processLeafletPdf({supabase,bucket:data.storage_bucket,path:data.storage_path,
