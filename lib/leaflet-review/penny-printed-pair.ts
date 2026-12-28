@@ -50,7 +50,7 @@ export function recoverPennyPrintedPair(candidate:ExtractedCandidate, words:OcrW
       const otherName=words.some(w=>w!==names[0]&&Math.abs(w.x-p.x)<2.1&&w.y-p.y>=4&&w.y-p.y<=24
         && w.h>=4&&w.h<=12 && /\p{Lu}{3}/u.test(w.text)&&! /\p{Ll}/u.test(w.text));
       if(otherName)continue;
-      matches.push({pack:p,unit:u,name:names[0]!,qty,packUnit,unitBasis:hit[1]!.replace(/\s+/g," "),unitPrice});
+      matches.push({pack:p,unit:u,name:names[0]!,qty,packUnit,unitBasis:hit[1]!.replace(/\s+/g,""),unitPrice});
     }
   }
   if(matches.length!==1)return candidate;
@@ -61,7 +61,7 @@ export function recoverPennyPrintedPair(candidate:ExtractedCandidate, words:OcrW
   return {...candidate,product_name:m.name.text.trim(),pack_qty:1,pack_unit:m.packUnit,pack_unit_qty:m.qty,pack_text:m.pack.text.replace(/\s*\|\s*$/,"").trim(),
     price_per_unit:m.unitPrice,price_per_unit_unit:m.unitBasis,
     field_evidence:{...candidate.field_evidence,product_name:evidence(m.name.text,[m.name]),pack_text:evidence(m.pack.text,[m.pack]),price_per_unit:evidence(m.unit.text,[m.unit])},
-    extraction_payload:{...candidate.extraction_payload,penny_printed_pair:{name:m.name.text,pack:m.pack.text,unit_price:m.unit.text,verified_arithmetic:true}},
+    extraction_payload:{...candidate.extraction_payload,previous_name_candidates:candidate.extraction_payload.name_candidates??[],previous_name_lines:candidate.extraction_payload.name_lines??[],name_candidates:[m.name.text.trim()],name_lines:[m.name.text.trim()],penny_printed_pair:{name:m.name.text,pack:m.pack.text,unit_price:m.unit.text,verified_arithmetic:true}},
     review_reason:"Penny: doložený samostatný název a balení s kontrolou tištěné jednotkové ceny; před publikací ověřit podmínky a klikací oblast.",
     status:"quarantine"};
 }
