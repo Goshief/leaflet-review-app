@@ -1,0 +1,42 @@
+import type { PennyPrintedBlock } from "./penny-product-blocks.ts";
+type Box={x:number;y:number;width:number;height:number};
+type RasterImage={width:number;height:number};
+type Ocr={text:string;bbox:{x0:number;y0:number;x1:number;y1:number}};
+type Work={recognize:(image:Buffer)=>Promise<{data:{words?:Ocr[]}}>};
+const norm=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const money=(n:number)=>n.toFixed(2).replace(".","");
+const tokens=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().match(/[a-z0-9]+/g)??[];
+/** Verify the printed caption and sale digits independently from the PDF's text layer.
+ * No fuzzy substitution, no AI, and never approve a product with flagged conditions. */
+export function rasterProof(b:PennyPrintedBlock,caption:string,pack:string,price:string){
+ const wanted=tokens(b.name).filter(t=>t.length>=2);
+ const got=norm(caption);
+ const label=wanted.length>0&&got.includes(norm(b.name))&&wanted.join("").length>=5;
+ const quantity=tokens(pack).join(" ").includes(tokens(b.packText).join(" "));
+ const sale=price.replace(/\D/g,"")===money(b.sale);
+ return {label,quantity,sale,pass:label&&quantity&&sale&&b.warnings.length===0};
+}
+export async function verifyPennyRasterPage(image:RasterImage,pdfWidth:number,pdfHeight:number,blocks:PennyPrintedBlock[],worker:Work){
+ const {createCanvas}=await import("@napi-rs/canvas");
+ // Crop *only* original printed pixels. Keep rows separated and columns distinct.
+ const candidates=blocks.filter(b=>!b.warnings.length&&b.name.length>=5&&b.priceBox&&b.packBox);
+ const result: {block:PennyPrintedBlock;proof:ReturnType<typeof rasterProof>;ocr:{caption:string;pack:string;price:string}}[]=[];
+ for(let start=0;start<candidates.length;start+=12){
+  const group=candidates.slice(start,start+12);const rowHeight=210,colWidth=520,canvas=createCanvas(3*colWidth,rowHeight*group.length);
+  const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+  function paste(b:Box,row:number,col:number){
+   const sx=image.width/pdfWidth,sy=image.height/pdfHeight,pad=1.5;
+   const left=Math.max(0,(b.x-pad)*sx),top=Math.max(0,(pdfHeight-b.y-b.height-pad)*sy);
+   const w=Math.min(image.width-left,(b.width+2*pad)*sx),h=Math.min(image.height-top,(b.height+2*pad)*sy);
+   if(w<=0||h<=0)return;
+   const fit=Math.min((colWidth-16)/w,(rowHeight-14)/h,2.4);
+   ctx.drawImage(image as Parameters<typeof ctx.drawImage>[0],left,top,w,h,col*colWidth+8,row*rowHeight+7,w*fit,h*fit);
+  }
+  group.forEach((b,i)=>{paste(b.nameBox,i,0);paste(b.packBox,i,1);paste(b.priceBox,i,2);});
+  const {data}=await worker.recognize(canvas.toBuffer("image/png"));
+  const grid=Array.from({length:group.length},()=>["","",""]);
+  for(const w of data.words??[]){const row=Math.floor((w.bbox.y0+w.bbox.y1)/2/rowHeight),col=Math.floor((w.bbox.x0+w.bbox.x1)/2/colWidth);if(grid[row]&&col>=0&&col<3)grid[row]![col]+=" "+w.text;}
+  for(let i=0;i<group.length;i++){const b=group[i]!,g=grid[i]!;const proof=rasterProof(b,g[0]!,g[1]!,g[2]!);result.push({block:b,proof,ocr:{caption:g[0]!.trim(),pack:g[1]!.trim(),price:g[2]!.trim()}});}
+ }
+ return result;
+}

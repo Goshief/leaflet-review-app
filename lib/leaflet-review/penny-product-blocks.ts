@@ -17,9 +17,10 @@ function lines(words:OcrWord[]):Line[]{
  for(const w of row.sort((a,b)=>a.x-b.x)){const prev=group.at(-1);if(prev&&w.x-prev.x-prev.w>4.5)flush();group.push(w);}flush();}
  return out;
 }
+export type PennyPrintedBlock = {anchor:{x:number;y:number;raw:string};name:string;detail:string;packText:string;qty:number;packUnit:string;unitPrice:number;unitBasis:string;sale:number;old:number|null;box:ReturnType<typeof bbox>;nameBox:ReturnType<typeof bbox>;packBox:ReturnType<typeof bbox>;unitBox:ReturnType<typeof bbox>;priceBox:ReturnType<typeof bbox>;captionBox:ReturnType<typeof bbox>;warnings:string[];caption:string};
 export function findPennyProductBlocks(words:OcrWord[]){
  const ls=lines(words),anchors=words.filter(w=>w.h>=16.5&&/^\d{1,4}[,.]\d{2}$/.test(w.text));
- const result: {anchor:{x:number;y:number;raw:string};name:string;detail:string;packText:string;qty:number;packUnit:string;unitPrice:number;unitBasis:string;sale:number;old:number|null;box:ReturnType<typeof bbox>;nameBox:ReturnType<typeof bbox>;packBox:ReturnType<typeof bbox>;unitBox:ReturnType<typeof bbox>;warnings:string[]}[]=[];
+ const result: PennyPrintedBlock[]=[];
  for(const u of ls){const m=unit.exec(u.text);if(!m)continue;
   const basis=/^(100|1)\s*(g|kg|ml|l|ks)$/i.exec(m[1]!)!;
   let p=u,prefix=u.text.slice(0,m.index).replace(/[|\s]+$/,"");
@@ -45,9 +46,11 @@ export function findPennyProductBlocks(words:OcrWord[]){
   const b=bbox(all);
   const old=ls.filter(l=>l.y<a.y&&a.y-l.y<11&&l.x>=a.x-2&&l.x<a.x+a.w+3&&/^\d{1,4}\s*[, .]\s*\d{2}\s*\/$/.test(l.text));
   const warnings:string[]=[];
-  if(/[*\/]|,|\b(?:různé|vybrané|další)\b/i.test(name+" "+detail))warnings.push("variant_or_footnote");
+  if(nameLines.some((l,i)=>titles.includes(l)&&nameLines.slice(0,i).some(x=>!titles.includes(x))))warnings.push("interleaved_caption");
+  const caption=[...nameLines.map(l=>l.text),...pieces.slice(0,-1).map(s=>s.trim())].filter(Boolean).join(" ");
+  if(/[*\/]|,|(?:různé|vybrané|další)\s+druhy/iu.test(name+" "+detail))warnings.push("variant_or_footnote");
   if(words.some(w=>w.x>=b.x-8&&w.x<=b.x+b.width+8&&w.y>=b.y-5&&w.y<=b.y+b.height+35&&/\b(?:MAX\.?|klub|kartou|při koupi|nákup\/den)\b/i.test(w.text)))warnings.push("condition_nearby");
-  result.push({anchor:{x:a.x,y:a.y,raw:a.text},name,detail,packText,qty,packUnit,unitPrice,unitBasis:m[1]!.replace(/\s+/g,""),sale:number(a.text),old:old.length===1?number(old[0]!.text.replace(/[\s/]/g,"")):null,box:b,nameBox:bbox(titles.flatMap(l=>l.words)),packBox:bbox(p.words),unitBox:bbox(u.words),warnings});
+  result.push({anchor:{x:a.x,y:a.y,raw:a.text},name,detail,packText,qty,packUnit,unitPrice,unitBasis:m[1]!.replace(/\s+/g,""),sale:number(a.text),old:old.length===1?number(old[0]!.text.replace(/[\s/]/g,"")):null,box:b,nameBox:bbox(titles.flatMap(l=>l.words)),packBox:bbox(p.words),unitBox:bbox(u.words),priceBox:bbox([a]),captionBox:bbox([...nameLines.flatMap(l=>l.words),...p.words]),warnings,caption});
  }
  // A price must have exactly one supporting label/pack/unit-price group.
  return result.filter(r=>result.filter(s=>Math.abs(s.anchor.x-r.anchor.x)<.2&&Math.abs(s.anchor.y-r.anchor.y)<.2).length===1);
