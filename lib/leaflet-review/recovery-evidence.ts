@@ -27,7 +27,7 @@ export function pageNeedsEvidence(retailer:string,text:string,candidateCount:num
  // product-specific price. Other ambiguous/no-text pages remain blocked.
  const normalized=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
  const prices=normalized.match(/\b\d{1,4}[,.]\d{2}\b/g)??[];
- if(retailer==="penny"&&prices.length===1&&/\bu nas v nabidce za cenu jiz od\s+\d{1,4}[,.]\d{2}\s*kc\b/.test(normalized))return false;
+ if(retailer==="penny"&&prices.length===1&&/\bu nas v nabidce za cenu jiz od\s+\d{1,4}[,.]\d{2}\s*k\s*c\b/.test(normalized))return false;
  return !text.trim()||/\d{1,4}[,.]\d{2}/.test(text);
 }
 

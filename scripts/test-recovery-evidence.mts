@@ -25,3 +25,8 @@ assert.throws(()=>safeIncompletePages(pageStates,[1,2],2),/Page changed/);
 assert.throws(()=>safeIncompletePages(pageStates.slice(1),[],2),/edition_page_count_changed/);
 assert.throws(()=>safeIncompletePages([{...pageStates[0],source_text_hash:null},pageStates[1]],[],2),/edition_identity_changed/);
 console.log("Penny assortment-only and protected resume checks passed");
+
+// Actual page 23 text runs from the official 27–31 December PDF, sha256 b87991e2…
+const printedAdvert="Nízké ceny hezky česky DALŠÍ SUPER NABÍDKA 27. 12. – 31. 12. 2026 Objevte výběr kvalitních vín z Francie, Itálie, Španělska, Chile, Argentiny, Austrálie a dalších vinařských oblastí. Červená, bílá, růžová i šumivá vína pro každou příležitost. U NÁS V NABÍDCE ZA CENU již od 59,90 K č";
+assert.equal(pageNeedsEvidence("penny",printedAdvert,0),false);
+assert.equal(pageNeedsEvidence("penny",printedAdvert+" Jablka 19,90",0),true);

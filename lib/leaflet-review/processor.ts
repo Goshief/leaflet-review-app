@@ -1,4 +1,5 @@
 import {canAppendEvidence,pageNeedsEvidence,safeIncompletePages} from "./recovery-evidence";
+import {recoverPennyPrintedPair} from "./penny-printed-pair";
 import {applyCandidateQuality} from "./quality-resolver";
 import {joinPriceParts} from "./price-parts";
 import { lidlLayout, reviewLidlPage } from "./lidl-layout";
@@ -70,7 +71,16 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
   }else if(args.page){pages=[args.page];}else if(args.force){pages=Array.from({length:doc.numPages},(_,i)=>i+1);}else{pages=states.filter((x:any)=>x.status!=="completed").map((x:any)=>Number(x.page_no));}
   let emptyKauflandPages:number[]=[];
   for(const pageNo of pages){if(pageNo<1||pageNo>doc.numPages)throw new Error(`Stránka musí být 1 až ${doc.numPages}.`);const state=stateByPage.get(pageNo) as any;await markPageStart(s,leaflet.id,pageNo,Number(state?.attempt_count||0));try{if(args.failPageForTest===pageNo)throw new Error("TEST_INJECTED_PAGE_FAILURE");const{data:existingBefore,error:existingError}=await s.from("leaflet_item_candidates").select("id,candidate_key,status,field_evidence,source_bbox,price_sale,price_loyalty,review_reason,reviewed_at").eq("leaflet_id",leaflet.id).eq("page_no",pageNo);if(existingError)throw new Error(`candidate lookup: ${existingError.message}`);const existing=existingBefore??[];if((args.fillEmptyPages||args.retryIncomplete) && existing.length)throw new Error("Page changed while recovering");const page=await pageWords(doc,pageNo);page.words=joinPriceParts(args.retailer,page.words);const layout=args.retailer.toLowerCase()==="lidl" ? lidlLayout(page.words,pageNo,validity) : null;
-    const extracted=layout ?? extractLeafletCandidates(page.words,{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer}).map(c=>applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c,brandAliases)),page.words));
+    const extracted=layout ?? extractLeafletCandidates(page.words,{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer}).map(c=>{
+      const resolved=applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c,brandAliases)),page.words);
+      if(args.retailer!=="penny")return resolved;
+      // Preserve current promo/quantity conditions; only replace a proven printed label.
+      const paired=recoverPennyPrintedPair(resolved,page.words);
+      if(paired!==resolved)return paired;
+      const originalPair=recoverPennyPrintedPair(c,page.words);
+      if(originalPair===c)return resolved;
+      return {...resolved,product_name:originalPair.product_name,pack_qty:originalPair.pack_qty,pack_unit:originalPair.pack_unit,pack_unit_qty:originalPair.pack_unit_qty,pack_text:originalPair.pack_text,price_per_unit:originalPair.price_per_unit,price_per_unit_unit:originalPair.price_per_unit_unit,status:"quarantine" as const,review_reason:originalPair.review_reason,field_evidence:{...resolved.field_evidence,product_name:originalPair.field_evidence.product_name,pack_text:originalPair.field_evidence.pack_text,price_per_unit:originalPair.field_evidence.price_per_unit},extraction_payload:{...resolved.extraction_payload,previous_name_candidates:originalPair.extraction_payload.previous_name_candidates,previous_name_lines:originalPair.extraction_payload.previous_name_lines,name_candidates:originalPair.extraction_payload.name_candidates,name_lines:originalPair.extraction_payload.name_lines,penny_printed_pair:originalPair.extraction_payload.penny_printed_pair}};
+    });
     if(args.retailer.toLowerCase()!=="lidl")for(let i=0;i<extracted.length;i++)extracted[i]=applyCandidateQuality(extracted[i]!);
     if(args.retailer.toLowerCase()==="lidl") reviewLidlPage(page.words,extracted,pageNo,validity,!layout);
     if(["tesco","teta","rossmann"].includes(args.retailer)){
