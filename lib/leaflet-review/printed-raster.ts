@@ -2,7 +2,7 @@ import type { PennyPrintedBlock } from "./penny-product-blocks.ts";
 type Box={x:number;y:number;width:number;height:number};
 type RasterImage={width:number;height:number};
 type Ocr={text:string;bbox:{x0:number;y0:number;x1:number;y1:number}};
-type Work={recognize:(image:Buffer)=>Promise<{data:{words?:Ocr[]}}>};
+type Work={recognize:(image:Buffer,options?:{},output?:{text:true;tsv:true;blocks:true})=>Promise<{data:{words?:Ocr[];tsv?:string|null;text?:string}}>};
 const norm=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const money=(n:number)=>n.toFixed(2).replace(".","");
 const tokens=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().match(/[a-z0-9]+/g)??[];
@@ -33,9 +33,11 @@ export async function verifyPennyRasterPage(image:RasterImage,pdfWidth:number,pd
    ctx.drawImage(image as Parameters<typeof ctx.drawImage>[0],left,top,w,h,col*colWidth+8,row*rowHeight+7,w*fit,h*fit);
   }
   group.forEach((b,i)=>{paste(b.nameBox,i,0);paste(b.packBox,i,1);paste(b.priceBox,i,2);});
-  const {data}=await worker.recognize(canvas.toBuffer("image/png"));
+  const {data}=await worker.recognize(canvas.toBuffer("image/png"),{},{text:true,tsv:true,blocks:true});
+  // Newer Tesseract versions expose word geometry as TSV instead of data.words.
+  const tsvWords=(data.tsv??"").split("\n").slice(1).flatMap(line=>{const f=line.split("\t");if(f[0]!=="5"||f.length<12)return [];const [x0,y0,width,height]=f.slice(6,10).map(Number);return [{text:f.slice(11).join("\t"),bbox:{x0:x0!,y0:y0!,x1:x0!+width!,y1:y0!+height!}}];});
   const grid=Array.from({length:group.length},()=>["","",""]);
-  for(const w of data.words??[]){const row=Math.floor((w.bbox.y0+w.bbox.y1)/2/rowHeight),col=Math.floor((w.bbox.x0+w.bbox.x1)/2/colWidth);if(grid[row]&&col>=0&&col<3)grid[row]![col]+=" "+w.text;}
+  for(const w of data.words?.length?data.words:tsvWords){const row=Math.floor((w.bbox.y0+w.bbox.y1)/2/rowHeight),col=Math.floor((w.bbox.x0+w.bbox.x1)/2/colWidth);if(grid[row]&&col>=0&&col<3)grid[row]![col]+=" "+w.text;}
   for(let i=0;i<group.length;i++){const b=group[i]!,g=grid[i]!;const proof=rasterProof(b,g[0]!,g[1]!,g[2]!);result.push({block:b,proof,ocr:{caption:g[0]!.trim(),pack:g[1]!.trim(),price:g[2]!.trim()}});}
  }
  return result;

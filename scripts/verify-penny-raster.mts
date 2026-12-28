@@ -38,6 +38,7 @@ try{
   const outcomes=await verifyPennyRasterPage(canvas,w,h,blocks,worker);
   const pageHash=createHash("sha256").update(text).digest("hex");
   checked+=outcomes.length;
+  if(index===1)console.log("RASTER_DEBUG",JSON.stringify(outcomes.map(x=>[x.block.name,x.block.packText,x.block.sale,x.proof,x.ocr])));
   for(const item of outcomes.filter(x=>x.proof.pass)){passed++;console.log("RASTER_PASS",JSON.stringify([index,pageHash,item.block.anchor,item.ocr]));}
   console.log("RASTER_PAGE",index,outcomes.length,outcomes.filter(x=>x.proof.pass).length);
  }
