@@ -58,11 +58,8 @@ assert.deepEqual(splitAnchor.sourceWords,split);
 assert.deepEqual(splitAnchor.bbox,{x:100,y:40,width:43,height:20});
 assert.equal(proposeKauflandPriceAnchors([word("49",100,40,20,20),word(",90",190,40,22,20)]).length,0);
 const techRows=extractLeafletCandidates([word(tech,10,70,200,10),word("29,90",110,35,45,18)],meta);
-assert.equal(techRows.length,1);
-assert.equal(techRows[0]!.product_name,null);
-assert.equal(techRows[0]!.status,"quarantine");
-assert.equal(techRows[0]!.confidence,0.1);
-assert.ok(techRows[0]!.extraction_payload.kaufland_original_words);
+// Technical-code-only input is not a product. No invented candidate is permitted.
+assert.equal(techRows.length,0);
 const xtraRows=extractLeafletCandidates([
  word("Uzené",10,92,42,10),word("ramínko",55,92,48,10),
  word("XTRA",10,78,35,10),word("MAX.",10,65,30,10),
