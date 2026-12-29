@@ -11,7 +11,7 @@ const within=(w:OcrWord,b:Box)=>w.x>=b.x-2&&w.y>=b.y-2&&w.x+w.w<=b.x+b.width+2&&
 const evidence=(raw_text:string,bbox:Box)=>({raw_text,bbox,source:"pdf_text"});
 const dim=(u:string)=>/^(kg|g)$/.test(u)?"mass":/^(ml|l)$/.test(u)?"volume":"count";
 const base=(q:number,u:string)=>q*(/^(kg|l)$/.test(u)?1000:1);
-const unsafe=/\b(?:clubcard|klub|kartou|kupon|kupón|při koupi|při nákupu|zdarma|pouze|vybrané druhy|různé druhy|další druhy|max\.?|nákup\/den|online|outlet|platí od|platí do)\b|\d\s*\+\s*\d/iu;
+const unsafe=/\b(?:clubcard|klub|kartou|kupon|kupón|při koupi|při nákupu|zdarma|pouze|max\.?|nákup\/den|online|outlet|platí od|platí do)\b|\d\s*\+\s*\d/iu;
 function anchorMatch(row:ExtractedCandidate,b:PennyPrintedBlock){
  const a=row.extraction_payload.main_price as {x?:number;y?:number;raw?:string}|undefined;
  return !!a&&a.raw===b.anchor.raw&&Math.abs(Number(a.x)-b.anchor.x)<.2&&Math.abs(Number(a.y)-b.anchor.y)<.2&&Math.abs(Number(row.price_sale)-b.sale)<.001;
