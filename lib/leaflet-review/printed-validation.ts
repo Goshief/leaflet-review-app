@@ -79,8 +79,9 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  try{
   if(textDoc.numPages!==doc.page_count||raster.getPageCount()!==doc.page_count)throw Error("verification edition changed");
   for(const p of pages.sort((a:any,b:any)=>a.page_no-b.page_no)){
-   if(Date.now()>stop-15000)break;
+   if(done>=5||Date.now()>stop-15000)break;
    const pageNo=Number(p.page_no),page=await textDoc.getPage(pageNo);
+   try{
    const {words,text}=textItemsToOcrWords((await page.getTextContent()).items);const pageHash=hash(text);
    if(pageHash!==p.source_text_hash)continue;
    const rows=all.filter((r:any)=>r.page_no===pageNo);
@@ -94,12 +95,12 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
     try{
      const {originalWidth:w,originalHeight:h}=rp.getOriginalSize();
      if(w<=0||h<=0||w>1600||h>1600)continue;
-     await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
+     await rp.render({scale:Math.min(3.5,3200/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
      if(image){
       const rasterOutcomes=await verifyPennyRasterPage(image,w,h,candidates,worker);
       for(const item of rasterOutcomes.filter(x=>x.proof.pass)){count++;const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);outcomes[result]=(outcomes[result]??0)+1;if(result==="approved"||result==="linked")approved++;}
      }
-    }finally{rp.close();}
+    }finally{image=null;rp.close();}
    }
    // Marker on one existing, non-manually-edited row. The optimistic timestamp
    // prevents overwriting any simultaneous administrative edit.
@@ -108,9 +109,10 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
    const row=(marker.data??[]).find((r:any)=>!r.field_evidence?.manual_edit&&r.status!=="rejected"&&r.status!=="approved");
    if(row){const m=await s.from("leaflet_item_candidates").update({extraction_payload:{...(row.extraction_payload??{}),printed_scan:{version:VERSION,source_sha256:sourceSha,page_text_sha256:pageHash,found:blocks.length,verified:count,published:approved}},updated_at:new Date().toISOString()}).eq("id",row.id).eq("updated_at",row.updated_at);if(m.error)throw Error("scan marker failed");}
    verified+=count;published+=approved;done++;
+   }finally{page.cleanup();}
   }
  }finally{await worker?.terminate();raster.destroy();lib.destroy();await textDoc.destroy();}
- return {verified,published,pages:done,totalBlocks,safeCandidates,outcomes};
+ return {verified,published,pages:done,remaining:Math.max(0,pages.length-done),totalBlocks,safeCandidates,outcomes};
 }
 export function needsPrintedVerification(rows:any[],pageHashes:Map<number,string>){
  return rows.some(r=>!protectedRow(r)&&!r.manual_edit&&pageHashes.has(r.page_no)&&!rows.some(x=>x.page_no===r.page_no&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHashes.get(r.page_no)));
