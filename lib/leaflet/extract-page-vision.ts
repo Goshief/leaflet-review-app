@@ -120,7 +120,7 @@ async function extractWithOpenAi(req: LeafletVisionRequest, noGeminiFallback = f
 
 async function extractWithGemini(req: LeafletVisionRequest): Promise<LeafletPageExtractResponse> {
   const geminiKey = process.env.GEMINI_API_KEY!.trim();
-  const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-helium";
   const primary = req.images[0];
   if (!primary) throw new Error("Vision request musí obsahovat aspoň jeden obrázek.");
   const gem = await geminiVisionExtractText({
