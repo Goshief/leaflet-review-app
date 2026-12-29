@@ -90,11 +90,11 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
    let count=0,approved=0;
    if(candidates.length){
     worker??=await createWorker("ces+eng");await worker.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT,preserve_interword_spaces:"1"});
-    const rp=raster.getPage(pageNo-1);let image:ReturnType<typeof createCanvas>|null=null;
+    const rp=raster.getPage(pageNo-1);let image:{width:number;height:number}|null=null;
     try{
      const {originalWidth:w,originalHeight:h}=rp.getOriginalSize();
      if(w<=0||h<=0||w>1600||h>1600)continue;
-     await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{image=createCanvas(width,height);const ctx=image.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
+     await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
      if(image){
       const outcomes=await verifyPennyRasterPage(image,w,h,candidates,worker);
       for(const item of outcomes.filter(x=>x.proof.pass)){count++;const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);if(result==="approved"||result==="linked")approved++;}

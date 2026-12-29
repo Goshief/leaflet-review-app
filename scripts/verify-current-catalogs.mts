@@ -42,11 +42,11 @@ try{
     const generic=extractLeafletCandidates(words,{pageNo:p,validFrom:f.valid_from,validTo:f.valid_to,retailer:f.retailer_id});
     const b=f.retailer_id==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(generic,words));found+=b.length;
     const blocks=b.filter(x=>safe(x,b));if(!blocks.length)continue;
-    const rp=raster.getPage(p-1);let image:ReturnType<typeof createCanvas>|null=null;
+    const rp=raster.getPage(p-1);let image:{width:number;height:number}|null=null;
     try{
      const {originalWidth:w,originalHeight:h}=rp.getOriginalSize();
      if(w<=0||h<=0||w>1600||h>1600)continue;
-     await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{image=createCanvas(width,height);const ctx=image.getContext("2d");const pix=ctx.createImageData(width,height);pix.data.set(data);ctx.putImageData(pix,0,0);return new Uint8Array([0]);}});
+     await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pix=ctx.createImageData(width,height);pix.data.set(data);ctx.putImageData(pix,0,0);return new Uint8Array([0]);}});
      if(image){const results=await verifyPennyRasterPage(image,w,h,blocks,worker);checked+=results.length;
       for(const r of results.filter(x=>x.proof.pass)){passed++;console.log("CATALOG_PASS",JSON.stringify([f.id,p,pageHash,sha,r.block,r.ocr,r.proof.priceMode]));}
      }
