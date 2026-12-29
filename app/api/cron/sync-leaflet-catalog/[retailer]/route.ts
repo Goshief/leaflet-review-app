@@ -1,4 +1,4 @@
-import { reviewNext } from "@/lib/leaflet-review/catalog-queue";
+import { reviewNext, verifyNextCatalog } from "@/lib/leaflet-review/catalog-queue";
 import { prepareReaders } from "@/lib/pdf/reader-webp.mjs";
 import { collectPublicCatalog, isCatalogRetailer } from "@/lib/leaflet-monitor/public-catalog";
 import { publishPublicCatalog } from "@/lib/leaflet-monitor/publish-catalog";
@@ -20,7 +20,8 @@ export async function GET(request: Request, {params}: {params:Promise<{retailer:
     await prepareReaders(client,retailer,stop).catch(()=>console.warn("reader fallback",retailer));
     const review = retailer!=="lidl" && Date.now()<stop-150000
       ? await reviewNext(client,retailer) : null;
+    const verification = retailer!=="lidl" && Date.now()<stop-45000 ? await verifyNextCatalog(client,retailer,stop) : null;
     const ok = result.status !== "error" && publication.published === result.leaflets.length && publication.errors.length === 0;
-    return Response.json({ok,...result,publication,review},{status:ok?200:502});
+    return Response.json({ok,...result,publication,review,verification},{status:ok?200:502});
   } catch { return Response.json({ok:false,retailer,error:"catalog_sync_failed"},{status:502}); }
 }

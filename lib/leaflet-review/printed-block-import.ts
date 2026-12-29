@@ -1,6 +1,7 @@
 import type { ExtractedCandidate } from "./extractor.ts";
 import type { OcrWord } from "../ocr/types.ts";
 import { findPennyProductBlocks, type PennyPrintedBlock } from "./penny-product-blocks.ts";
+import { findRetailerPrintedBlocks } from "./retailer-printed-blocks.ts";
 type Box=PennyPrintedBlock["box"];
 type Evidence={raw_text?:unknown;bbox?:Box;source?:unknown};
 const normalize=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -39,23 +40,30 @@ export function otherPrintedBlocks(rows:ExtractedCandidate[],words:OcrWord[]):Pe
  }
  return result;
 }
+export function mergeBlocks(primary:PennyPrintedBlock[],secondary:PennyPrintedBlock[]){
+ const result=primary.slice();
+ for(const b of secondary){const i=result.findIndex(x=>Math.abs(x.anchor.x-b.anchor.x)<.2&&Math.abs(x.anchor.y-b.anchor.y)<.2);
+  if(i<0){result.push(b);continue;}
+  const a=result[i]!;if(normalize(a.name)!==normalize(b.name)||a.qty!==b.qty||a.packUnit!==b.packUnit)result[i]={...a,warnings:[...a.warnings,"different_caption_evidence"]};
+ }return result;
+}
 export function attachPrintedBlocks(rows:ExtractedCandidate[],words:OcrWord[],retailer:string,edition:{sourceSha:string;pageHash:string;pageNo:number;from:string|null;to:string|null}){
  if(retailer==="lidl")return;
- const blocks=retailer==="penny"?findPennyProductBlocks(words):otherPrintedBlocks(rows,words);
+ const blocks=retailer==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(rows,words));
  for(const b of blocks){
   let row=rows.find(r=>anchorMatch(r,b));
   // Existing generic extractor can miss a small but genuine printed sale anchor.
   // Add only an independently printed, arithmetically corroborated block.
-  if(!row&&retailer==="penny"){
-   row={candidate_key:`p${edition.pageNo}-penny-aligned-v1-${Math.round(b.anchor.x*10)}-${Math.round(b.anchor.y*10)}`,page_no:edition.pageNo,source_bbox:b.box,source_text:b.caption,product_name:null,brand:null,variant:null,pack_qty:null,pack_unit:null,pack_unit_qty:null,pack_text:null,price_sale:b.sale,price_standard:null,price_loyalty:null,price_without_loyalty:null,price_per_unit:null,price_per_unit_unit:null,leaflet_valid_from:edition.from,leaflet_valid_to:edition.to,item_valid_from:null,item_valid_to:null,loyalty_required:null,promo_label:null,promo_condition:null,minimum_quantity:null,field_evidence:{price_sale:evidence(b.anchor.raw,b.priceBox)},extraction_payload:{main_price:b.anchor},extractor_version:"printed-block-v1",confidence:.5,status:"quarantine",review_reason:"Doložená cenová kotva; čeká na nezávislou vizuální kontrolu."};
+  if(!row&&!b.warnings.length){
+   row={candidate_key:`p${edition.pageNo}-printed-aligned-v1-${Math.round(b.anchor.x*10)}-${Math.round(b.anchor.y*10)}`,page_no:edition.pageNo,source_bbox:b.box,source_text:b.caption,product_name:null,brand:null,variant:null,pack_qty:null,pack_unit:null,pack_unit_qty:null,pack_text:null,price_sale:b.sale,price_standard:null,price_loyalty:null,price_without_loyalty:null,price_per_unit:null,price_per_unit_unit:null,leaflet_valid_from:edition.from,leaflet_valid_to:edition.to,item_valid_from:null,item_valid_to:null,loyalty_required:null,promo_label:null,promo_condition:null,minimum_quantity:null,field_evidence:{price_sale:evidence(b.anchor.raw,b.priceBox)},extraction_payload:{main_price:b.anchor},extractor_version:"printed-block-v1",confidence:.5,status:"quarantine",review_reason:"Doložená cenová kotva; čeká na nezávislou vizuální kontrolu."};
    rows.push(row);
   }
   if(!row)continue;
   row.extraction_payload={...row.extraction_payload,printed_aligned_block_v1:{...b,source_sha256:edition.sourceSha,page_text_sha256:edition.pageHash,verified_arithmetic:true,visual_verified:false,profile:retailer}};
-  if(retailer==="penny"&&!b.warnings.length&&!unsafe.test(b.caption)&&!row.promo_condition&&!row.promo_label&&row.minimum_quantity==null&&!row.loyalty_required&&row.price_loyalty==null&&row.price_without_loyalty==null){
-   row.product_name=b.name;row.variant=b.detail||null;row.pack_qty=1;row.pack_unit=b.packUnit;row.pack_unit_qty=b.qty;row.pack_text=b.packText;row.price_per_unit=b.unitPrice;row.price_per_unit_unit=b.unitBasis;row.source_bbox=b.box;
+  if(!b.warnings.length&&!unsafe.test(b.caption)&&!row.promo_condition&&!row.promo_label&&row.minimum_quantity==null&&!row.loyalty_required&&row.price_loyalty==null&&row.price_without_loyalty==null){
+   row.product_name=[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ");row.variant=b.detail||null;row.pack_qty=1;row.pack_unit=b.packUnit;row.pack_unit_qty=b.qty;row.pack_text=b.packText;row.price_per_unit=b.unitPrice;row.price_per_unit_unit=b.unitBasis;row.source_bbox=b.box;
    row.field_evidence={...row.field_evidence,product_name:evidence(b.name,b.nameBox),pack_text:evidence(b.packText,b.packBox),price_per_unit:evidence(b.unitBasis+" "+b.unitPrice,b.unitBox),price_sale:evidence(b.anchor.raw,b.priceBox)};
-   row.extraction_payload={...row.extraction_payload,previous_name_candidates:row.extraction_payload.name_candidates??[],previous_name_lines:row.extraction_payload.name_lines??[],name_candidates:[b.name],name_lines:[b.name]};
+   row.extraction_payload={...row.extraction_payload,previous_name_candidates:row.extraction_payload.name_candidates??[],previous_name_lines:row.extraction_payload.name_lines??[],name_candidates:[row.product_name],name_lines:[row.product_name]};
    row.status="quarantine";row.review_reason="Tištěný blok doložen názvem, balením a jednotkovou cenou. Čeká na vizuální kontrolu.";
   }
  }

@@ -49,3 +49,26 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
     return ({ok:false,id:data.id});
   }
 }
+
+import {verifyPrintedEdition,needsPrintedVerification} from "./printed-validation";
+export async function verifyNextCatalog(supabase:NonNullable<ReturnType<typeof getSupabaseAdmin>>,retailer:CatalogRetailer,stop=Date.now()+240000){
+  if(retailer==="lidl"||retailer==="globus")return {ok:true,skipped:true,reason:"existing Lidl workflow or regional source"};
+  const {data:docs,error}=await supabase.from("leaflet_documents").select("id,retailer_id,valid_from,valid_to,page_count,source_url").eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake").like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague()).not("page_count","is",null).in("processing_status",["ready_for_review","failed","completed"]).order("valid_from",{ascending:true}).limit(12);
+  if(error)return {ok:false,error:"verification_lookup_failed"};
+  const results=[];
+  for(const doc of docs??[]){
+    if(Date.now()>stop-45000)break;
+    try{
+      const [states,rows]=await Promise.all([
+        supabase.from("leaflet_page_processing").select("page_no,source_text_hash").eq("leaflet_id",doc.id).eq("status","completed"),
+        supabase.from("leaflet_item_candidates").select("page_no,status,approved_offer_id,manual_edit:field_evidence->manual_edit,printed_scan:extraction_payload->printed_scan").eq("leaflet_id",doc.id).limit(1000)
+      ]);
+      if(states.error||rows.error)throw Error("lookup_failed");
+      const hashes=new Map<number,string>((states.data??[]).map((p:any)=>[p.page_no,p.source_text_hash]));
+      if(!needsPrintedVerification(rows.data??[],hashes))continue;
+      const bytes=await catalogBytes(retailer,doc.source_url??"");
+      results.push({id:doc.id,ok:true,...await verifyPrintedEdition(supabase,doc,bytes,stop)});
+    }catch{results.push({id:doc.id,ok:false,error:"printed_verification_failed"});}
+  }
+  return {ok:results.every(r=>r.ok),results};
+}
