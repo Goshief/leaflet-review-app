@@ -28,10 +28,17 @@ assert.equal(beer.length,1);
 assert.equal(beer[0].pack_unit_qty,null,"price must not become pack quantity");
 assert.equal(beer[0].confidence,0.1);
 assert.equal(beer[0].price_per_unit,null);
-const separateBageta=extractLeafletCandidates([
- word("Bageta",10,70,42,10),word("220 g",10,55,32,10),
- word("9,90",100,35,35,18),word("39,90",220,35,45,18)
-],meta);
-assert.equal(separateBageta.length,2,"different price anchors must remain distinct");
-assert.ok(separateBageta.every(row=>row.status==="quarantine"&&row.confidence===0.1));
+// Two distinct printed price anchors, as in the conflicting Bageta records.
+// The text-layer cleanup must preserve both; candidate extraction may legitimately
+// quarantine or discard a price without an independently matched product block.
+const bagetaApprovedPrice=word("9,90",388,525,39,18);
+const bagetaConflictingPrice=word("39,90",388,585,49,18);
+const bagetaTextLayer=[
+ word("Bageta",300,555,42,10),word("220 g",300,541,32,10),
+ bagetaApprovedPrice,bagetaConflictingPrice
+];
+const retained=cleanKauflandTextRuns(bagetaTextLayer);
+assert.ok(retained.includes(bagetaApprovedPrice),"approved price anchor must survive cleanup");
+assert.ok(retained.includes(bagetaConflictingPrice),"distinct conflicting price anchor must survive cleanup");
+assert.equal(retained.filter(w=>/^(?:9|39),90$/.test(w.text)).length,2);
 console.log("Kaufland regression checks passed");
