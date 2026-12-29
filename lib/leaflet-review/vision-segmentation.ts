@@ -68,9 +68,9 @@ function buildPrompt(pageNo:number){return[
 
 async function segmentWithGemini(args:{bytes:Uint8Array;pageNo:number;prompt:string}){
   const key=process.env.GEMINI_API_KEY?.trim();if(!key)throw new Error("Gemini fallback není nakonfigurovaný.");
-  const model=process.env.GEMINI_MODEL?.trim()||"gemini-2.0-flash";
+  const model=process.env.GEMINI_MODEL?.trim()||"gemini-helium";
   const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-  const body={contents:[{role:"user",parts:[{inline_data:{mime_type:"application/pdf",data:Buffer.from(args.bytes).toString("base64")}},{text:args.prompt}]}],generation_config:{temperature:0,max_output_tokens:12000,response_mime_type:"application/json"}};
+  const body={contents:[{role:"user",parts:[{inline_data:{mime_type:"application/pdf",data:Buffer.from(args.bytes).toString("base64")}},{text:args.prompt}]}],generation_config:{...(model==="gemini-helium"?{}:{temperature:0}),max_output_tokens:12000,response_mime_type:"application/json"}};
   let res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});let raw=await res.text();
   if(res.status===429){await new Promise(r=>setTimeout(r,4000));res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});raw=await res.text();}
   if(!res.ok)throw new Error(`Gemini PDF segmentation HTTP ${res.status}: ${raw.slice(0,1200)}`);
