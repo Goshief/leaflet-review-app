@@ -1,6 +1,6 @@
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { pennyPdfSource } from '../lib/leaflet-review/penny-pdf-source.ts';
-const f=undefined;
+const f={source_url:'https://files.rewe.co.at/PennyIntLeaflet/CZ/27_12_2026_silvestr_qpalym/'};
 const res=await fetch(pennyPdfSource(f.source_url),{signal:AbortSignal.timeout(45000)});if(!res.ok)throw Error('HTTP '+res.status);
 const d=await getDocument({data:new Uint8Array(await res.arrayBuffer())}).promise;
 const p=await d.getPage(4),l=await p.getOperatorList();
