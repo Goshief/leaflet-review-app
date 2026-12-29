@@ -1,0 +1,70 @@
+# STATUS.md — Šetřík
+
+**Poslední aktualizace:** 29. 12. 2026, 15:30 SEČ  
+**Cíl:** Dostat Šetřík na úroveň Cenita a překonat jej kvalitou produktových dat, interaktivními letáky, porovnáváním cen, chytrým nákupním seznamem a AI asistentem.
+
+---
+
+## 1. Aktuální stav (Priority)
+
+| Priorita | Úkol | Stav | Poznámka / Commit |
+| --- | --- | --- | --- |
+| **P0** | Dostupnost webu a Supabase | Obnoveno (sledovat) | HTTP 200 (PENNY 1,06 s, Lidl 0,94 s). Disk IO budget varování; Billing a audit 195,21 MB PNG zatím neověřeny. |
+| **B1.1** | Stabilizace PENNY cronu | **HOTOVO** | `905166c` (`leaflet-review-app`). Max. 5 dokončených stránek na jednotlivou edici letáku za běh, render 3200 px, `page.cleanup()`. Paměť **1 703 → 744 MB (−56,3 %)**, **HTTP 502 → 200** (83,2 s). |
+| **B1** | Dokončení PENNY letáků | Rozpracováno | Schváleno v DB: **62 → 118 (+90,3 %)**. Chybí dojet zbývající stránky a ověřit všechny živé piny na `setrik.cz`. |
+| **B1.2** | Bezpečná tolerance OCR | Návrh | Ověřit `safeCandidates` vs. `verified` (přísná 100% shoda `rasterProof` může zahazovat položky). |
+| **B6** | Strukturovaná SEO data | **HOTOVO** | `fe521b1`. `Product` JSON-LD, `AggregateOffer`, `BreadcrumbList`, odstraněn „Testovací katalog“ (ověřeno na `bageta-francouzska-125-g`). |
+| **B4** | Gemini fallback | Kód hotov | `af1c088`. Výchozí model `gemini-helium`, odstraněna `temperature`. **Podpora modelu i parametrů zatím neověřena živým API**; nutno ověřit `GEMINI_MODEL` ve Vercelu. |
+| **B2** | Albert a Tesco – chybějící nabídky | Čeká | |
+| **B3** | Propojení nabídek s produkty | Čeká | `offers_raw → store_products → products` (25 chybějících vazeb mimo Lidl při posledním auditu). |
+| **B5** | Automatická SEO synchronizace | Čeká | `products → public_seo_snapshot → sitemap.xml` (nerozbít staré URL a slugy). |
+| **B7** | Budoucí PENNY leták | Částečně hotovo | 14 → 32 schválených položek v DB. |
+| **—** | Rossmann | Nový problém | Chybějící PDF fonty a CMap. |
+| **D1–D6** | Online ceny, nákup, účtenky, E2E | Čeká | Online sběr funguje u 6 obchodů (Billa, dm, Lidl, Rohlík, Rossmann, Teta). Doplnit: Tesco, Albert, Košík, Globus, Kaufland, PENNY. |
+| **E1–E8** | AI asistent Šetříku | Naplánováno | Nad reálnou DB (žádné vymýšlení cen/gramáží). |
+
+---
+
+## 2. Klíčová čísla
+
+### PENNY interaktivní letáky (DB)
+- **Celkem schválených položek:** 62 → **118** (+90,3 %)
+  - Aktuální leták (27.–31. 12., `3a543930`): 48 → **86** (str. 1: 7 → 10)
+  - Budoucí leták (2.–5. 1., `fba0ee80`): 14 → **32** (str. 1: 0 → 3)
+
+### Supabase Storage (dle výpisu z 29. 12. 2026: celkem 363,46 MB / 753 souborů)
+- `product-types` / **PNG**: **195,21 MB** (120 souborů) — *potenciál úspory, nutné ověřit vazby a .webp protějšky*
+- `leaflet-intake` / **JPG**: 82,13 MB (223 souborů)
+- `leaflet-intake` / **WEBP**: 69,52 MB (261 souborů)
+- `product-types` / **WEBP**: 16,58 MB (121 souborů)
+- `leaflet-intake` / **JSON**: 0,02 MB (28 souborů)
+
+### SEO katalog (poslední audit)
+- `public_seo_snapshot`: 483 záznamů (481 schválených)
+- Sitemap: 849 URL
+- Oprava balení / gramáže: `5ff6fab`
+
+---
+
+## 3. Existující architektura (nevytvářet duplicity)
+
+- **Chytré porovnávání a párování:** `canonical_products`, `generic_products`, `generic_product_members`, `matcher.ts`, `repository.ts`, `smart-products.ts`.
+- **Gemini integrace (`leaflet-review-app`):** `lib/leaflet-review/vision-segmentation.ts`, `lib/leaflet/extract-page-vision.ts`, `app/api/parse-lidl-page/route.ts`, `lib/gemini/vision-extract.ts`.
+- **Úklid kódu:** `PR #269` (M1: nepoužívané CSS), `PR #270` (M2: rozdělení nákupního seznamu) — obě čekají na dokončení/merge.
+
+---
+
+## 4. Nejbližší kroky (v tomto pořadí)
+
+1. **Supabase Billing + Storage audit:** Ověřit kvóty a zkontrolovat 120 PNG v `product-types` proti 121 WEBP (potenciál až 195,21 MB, nic nemazat před auditem).
+2. **Dotočit PENNY:** Po jednom běhu `Run` na `/api/cron/verify-printed-catalog/penny` (B1.1), ověřit živé piny na `setrik.cz` a zhodnotit potřebu **B1.2**.
+3. **Ověřit Gemini API (B4):** Zkontrolovat `GEMINI_MODEL` ve Vercelu a provést 1 reálné testovací volání (ověřit podporu `gemini-helium` a parametrů).
+4. **Opravit Albert, Tesco a Rossmann.**
+5. **Dokončit B3 → B5** (propojení produktů a automatická synchronizace do sitemap).
+
+---
+
+## 5. Pravidla pro agenty
+
+- Podrobná pravidla, bezpečnostní omezení a mapa repozitářů jsou v **`AGENTS.md`**.
+- Kompletní seznam plánovaných úkolů je v **`TODO.md`**.
