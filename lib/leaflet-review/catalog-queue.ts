@@ -1,13 +1,21 @@
 import {readCatalogSource,boundedBytes,MAX_CATALOG_PDF_BYTES,allowedCatalogDocument, type CatalogRetailer,todayPrague} from "@/lib/leaflet-monitor/public-catalog";
 import {processLeafletPdf} from "./processor";
-import {pennyPdfSource} from "./penny-pdf-source";
+import {pennyPdfSource,pennyPdfSourceFromTitle} from "./penny-pdf-source";
 import type {getSupabaseAdmin} from "@/lib/supabase/admin";
 
 export async function catalogBytes(store:CatalogRetailer,source:string){
-  if (allowedCatalogDocument(store,source,"viewer")){
-    source=pennyPdfSource(source);
-  } else if(!allowedCatalogDocument(store,source)) throw new Error("Unsupported PDF source");
-  const response=await readCatalogSource(source,fetch,MAX_CATALOG_PDF_BYTES);
+  const viewer=allowedCatalogDocument(store,source,"viewer")?source:null;
+  if(viewer)source=pennyPdfSource(viewer);
+  else if(!allowedCatalogDocument(store,source))throw new Error("Unsupported PDF source");
+  let response:Response;
+  try {response=await readCatalogSource(source,fetch,MAX_CATALOG_PDF_BYTES);}
+  catch(error){
+    if(!viewer||!(error instanceof Error)||error.message!=="source_http_404")throw error;
+    const html=new TextDecoder().decode(await boundedBytes(await readCatalogSource(viewer,fetch,512*1024),512*1024));
+    const actual=pennyPdfSourceFromTitle(viewer,html);
+    if(actual===source)throw error;
+    response=await readCatalogSource(actual,fetch,MAX_CATALOG_PDF_BYTES);
+  }
   const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
   if(new TextDecoder().decode(bytes.subarray(0,5))!=="%PDF-") throw new Error("Invalid PDF");
   return bytes;
