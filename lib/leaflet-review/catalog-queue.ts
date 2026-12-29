@@ -82,7 +82,7 @@ export async function verifyNextCatalog(supabase:NonNullable<ReturnType<typeof g
       if(!needsPrintedVerification(rows.data??[],hashes))continue;
       const bytes=await catalogBytes(retailer,doc.source_url??"");
       results.push({id:doc.id,ok:true,...await verifyPrintedEdition(supabase,doc,bytes,stop)});
-    }catch{results.push({id:doc.id,ok:false,error:"printed_verification_failed"});}
+    }catch(error){const reason=error instanceof Error?error.message.replace(/[^a-zA-Z0-9_.,: ()/-]+/g," ").trim().slice(0,160):"unknown";results.push({id:doc.id,ok:false,error:"printed_verification_failed",detail:reason||"unknown"});}
   }
   return {ok:results.every(r=>r.ok),results};
 }
