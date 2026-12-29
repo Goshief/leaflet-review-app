@@ -49,7 +49,7 @@ export function KauflandPreviewZones({ leafletId, page, items }: { leafletId: st
     </div>
     <div className="relative w-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={image.url} alt={`Kaufland – strana ${page}`} className="block h-auto w-full" />
+      <img src={image.url} alt={`Leták – strana ${page}`} className="block h-auto w-full" />
       {zones.map(({ item, kind, position }) => <button key={item.id} type="button"
         aria-label={`${kind === "verified" ? "Ověřeno" : "Karanténa – náhled"}: ${item.product_name || "Název nezjištěn"}`}
         aria-pressed={selectedId === item.id} title={item.product_name || "Název nezjištěn"}
