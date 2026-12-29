@@ -1,0 +1,76 @@
+import type { OcrWord } from "../ocr/types.ts";
+
+/** Extraction-only Kaufland helpers. No approval or publishing decisions. */
+const CODE = /\bS\d+-CZ-KW\d+-LFT-\d+_TS-\d{4}-\d{2}\b/giu;
+const INVALID = /^(?:KUPTE\s+PŘEPRAVKU|AKCE|POUZE|RŮZNÉ\s+DRUHY(?:\s+(?:AKCE|POUZE))?)$/iu;
+const XTRA = /\b(?:KAUFLAND\s+CARD\s+)?XTRA\b/iu;
+const LIMIT = /\b(?:MAX\.?|MAXIMÁLNĚ|LIMIT)\s*(\d+)\s*(?:KS|KUSŮ|BALENÍ)\b/iu;
+const SECONDARY = /\b(?:BĚŽNÁ\s+CENA|PŮVODNÍ\s+CENA|CENA\s+ZA|1\s*KG|100\s*G|1\s*L|100\s*ML)\b/iu;
+const money = (s: string) => {
+  const m = s.trim().match(/^(\d{1,4})(?:[,.](\d{2})|,-)$/);
+  if (!m) return null;
+  const n = Number(m[1]) + Number(m[2] ?? "0") / 100;
+  return n > 0 && n < 10000 ? n : null;
+};
+export function sanitizeKauflandName(raw: string | null): string | null {
+  const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
+  return cleaned && !INVALID.test(cleaned) ? cleaned : null;
+}
+export function kauflandPromoEvidence(sourceText: string | null) {
+  const raw = sourceText ?? "";
+  const limit = raw.match(LIMIT);
+  return { xtraMarkerPresent: XTRA.test(raw), purchaseLimit: limit ? Number(limit[1]) : null,
+    rawLimitText: limit?.[0] ?? null, rawSourceText: raw };
+}
+export type KauflandAnchorProposal = {
+  raw: string; value: number; sourceWords: OcrWord[];
+  bbox: { x: number; y: number; width: number; height: number };
+  kind: "main_candidate" | "secondary_or_ambiguous"; reason: string;
+};
+const box = (ws: OcrWord[]) => {
+  const x = Math.min(...ws.map(w => w.x)), y = Math.min(...ws.map(w => w.y));
+  return { x, y, width: Math.max(...ws.map(w => w.x + w.w)) - x,
+    height: Math.max(...ws.map(w => w.y + w.h)) - y };
+};
+/** Keep original sourceWords and coordinates. Split prices require adjacent glyphs. */
+export function proposeKauflandPriceAnchors(words: OcrWord[]): KauflandAnchorProposal[] {
+  const proposals: KauflandAnchorProposal[] = [];
+  for (const first of words) {
+    const pairs: OcrWord[][] = [[first]];
+    if (/^\d{1,4}$/.test(first.text)) for (const second of words) {
+      if (first === second || !/^(?:[,.]\d{2}|,-)$/.test(second.text)) continue;
+      const gap = second.x - first.x - first.w;
+      const centerDelta = Math.abs(first.y + first.h / 2 - second.y - second.h / 2);
+      if (gap >= -1 && gap <= Math.max(5, first.h * .35) && centerDelta <= Math.min(first.h, second.h) * .3)
+        pairs.push([first, second]);
+    }
+    for (const pair of pairs) {
+      const raw = pair.map(w => w.text).join("");
+      const value = money(raw);
+      if (value === null) continue;
+      const bbox = box(pair);
+      const near = words.filter(w => Math.abs(w.y + w.h / 2 - (bbox.y + bbox.height / 2)) < Math.max(12, bbox.height)
+        && w.x < bbox.x + bbox.width + 70 && w.x + w.w > bbox.x - 100);
+      const secondary = SECONDARY.test(near.map(w => w.text).join(" ")) ||
+        /\/(?:kg|l|ks)\b/i.test(near.map(w => w.text).join(" "));
+      const kind = secondary || bbox.height < 12 ? "secondary_or_ambiguous" : "main_candidate";
+      proposals.push({ raw, value, sourceWords: pair, bbox, kind,
+        reason: secondary ? "secondary_price_context" : bbox.height < 12 ? "small_price_glyph" : "geometric_price_candidate" });
+    }
+  }
+  return proposals.filter((a, i) => !proposals.some((b, j) => j < i && a.raw === b.raw &&
+    Math.abs(a.bbox.x - b.bbox.x) < 2 && Math.abs(a.bbox.y - b.bbox.y) < 2));
+}
+/** Add only split-price virtual anchors; originals stay intact for audit and provenance. */
+export function prepareKauflandWords(words: OcrWord[]) {
+  const proposals = proposeKauflandPriceAnchors(words);
+  const added = proposals.filter(p => p.sourceWords.length === 2 && p.kind === "main_candidate")
+    .filter(p => !proposals.some(q => q.sourceWords.length === 1 && q.value === p.value &&
+      Math.abs(q.bbox.x - p.bbox.x) < 10 && Math.abs(q.bbox.y - p.bbox.y) < 10))
+    .map(p => ({ text: p.raw, x: p.bbox.x, y: p.bbox.y, w: p.bbox.width, h: p.bbox.height }));
+  const provenance = added.map((word, i) => ({ virtualWord: word, sourceWords:
+    proposals.filter(p => p.sourceWords.length === 2 && p.kind === "main_candidate")
+      .filter(p => !proposals.some(q => q.sourceWords.length === 1 && q.value === p.value &&
+        Math.abs(q.bbox.x - p.bbox.x) < 10 && Math.abs(q.bbox.y - p.bbox.y) < 10))[i]!.sourceWords }));
+  return { words: [...words, ...added], proposals, provenance };
+}
