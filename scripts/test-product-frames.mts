@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {sourceProductFrames,uniqueFrame} from '../lib/leaflet-review/product-frames.ts';
+const ops={save:10,restore:11,transform:12,moveTo:13,lineTo:14,curveTo:15,closePath:18,rectangle:19,constructPath:91,fill:22,eoFill:23,endPath:28};
+const path=[13,15,14,15,14,15,14,15,18];
+const raw=[[14.2,430.9,98.1,548.5],[105.2,430.9,189.1,548.5],[196.2,430.9,280.1,548.5],[287.1,430.9,371,548.5],[378.1,430.9,462,548.5]];
+const list={fnArray:raw.flatMap(()=>[91,22]),argsArray:raw.flatMap(b=>[[path,[],b],[]])};
+const frames=sourceProductFrames(list,ops,[0,0,476.22,841.89]);assert.equal(frames.length,5);
+const box={x:200.239,y:434.948,width:67.259832,height:26.3672},anchor={x:242.446,y:443.608};
+assert.equal(uniqueFrame(frames,box,anchor,[])?.x,196.2);
+assert.equal(uniqueFrame(frames,box,anchor,[{x:220,y:450}]),undefined);
+assert.equal(uniqueFrame(frames,{...box,width:120},anchor,[]),undefined);
+assert.equal(sourceProductFrames({fnArray:[91,22],argsArray:[[path,[],raw[0]],[]]},ops,[0,0,476,842]).length,0);
+console.log('5 source-frame tests passed');
