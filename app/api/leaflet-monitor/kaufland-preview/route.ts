@@ -1,6 +1,6 @@
 import { requireOperatorApi } from "@/lib/auth/guards";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { KAUFLAND_PREVIEW_LEAFLET, showKauflandZones } from "@/lib/leaflet-monitor/kaufland-preview-zones";
+import { showKauflandZones } from "@/lib/leaflet-monitor/kaufland-preview-zones";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const id = params.get("leaflet_id");
   const page = Number(params.get("page"));
-  if (id !== KAUFLAND_PREVIEW_LEAFLET || !Number.isInteger(page) || page < 1 || page > 80) return new Response("Neplatná strana.", { status: 400 });
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id) || !Number.isInteger(page) || page < 1 || page > 80) return new Response("Neplatná strana.", { status: 400 });
   const s = getSupabaseAdmin();
   if (!s) return new Response("Náhled není nakonfigurovaný.", { status: 503 });
   const { data: doc, error } = await s.from("leaflet_documents").select("id,retailer_id,valid_to,page_count").eq("id", id).maybeSingle();
