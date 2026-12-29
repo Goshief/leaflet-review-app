@@ -41,4 +41,42 @@ const retained=cleanKauflandTextRuns(bagetaTextLayer);
 assert.ok(retained.includes(bagetaApprovedPrice),"approved price anchor must survive cleanup");
 assert.ok(retained.includes(bagetaConflictingPrice),"distinct conflicting price anchor must survive cleanup");
 assert.equal(retained.filter(w=>/^(?:9|39),90$/.test(w.text)).length,2);
+
+
+import { sanitizeKauflandName, kauflandPromoEvidence, proposeKauflandPriceAnchors } from "../lib/leaflet-review/kaufland-extraction-adapter.ts";
+const tech="S1-CZ-KW53-LFT-01_TS-2000-12";
+assert.equal(sanitizeKauflandName(tech),null);
+assert.equal(sanitizeKauflandName("Bageta "+tech),"Bageta");
+assert.equal(sanitizeKauflandName("KUPTE PŘEPRAVKU"),null);
+assert.deepEqual(kauflandPromoEvidence("XTRA MAX. 5 KUSŮ"),{
+ xtraMarkerPresent:true,purchaseLimit:5,rawLimitText:"MAX. 5 KUSŮ",rawSourceText:"XTRA MAX. 5 KUSŮ"
+});
+const split=[word("49",100,40,20,20),word(",90",121,40,22,20)];
+const splitAnchor=proposeKauflandPriceAnchors(split).find(p=>p.value===49.9);
+assert.ok(splitAnchor);
+assert.deepEqual(splitAnchor.sourceWords,split);
+assert.deepEqual(splitAnchor.bbox,{x:100,y:40,width:43,height:20});
+assert.equal(proposeKauflandPriceAnchors([word("49",100,40,20,20),word(",90",190,40,22,20)]).length,0);
+const techRows=extractLeafletCandidates([word(tech,10,70,200,10),word("29,90",110,35,45,18)],meta);
+assert.equal(techRows.length,1);
+assert.equal(techRows[0]!.product_name,null);
+assert.equal(techRows[0]!.status,"quarantine");
+assert.equal(techRows[0]!.confidence,0.1);
+assert.ok(techRows[0]!.extraction_payload.kaufland_original_words);
+const xtraRows=extractLeafletCandidates([
+ word("Uzené",10,92,42,10),word("ramínko",55,92,48,10),
+ word("XTRA",10,78,35,10),word("MAX.",10,65,30,10),
+ word("5 KUSŮ",45,65,48,10),word("19,90",120,35,45,18)
+],meta);
+assert.equal(xtraRows.length,1);
+assert.equal(xtraRows[0]!.status,"quarantine");
+assert.equal(xtraRows[0]!.confidence,0.1);
+assert.equal(xtraRows[0]!.price_loyalty,null);
+assert.ok(xtraRows[0]!.extraction_payload.kaufland_promo);
+const nonKauflandWords=[word("Jablka",10,70,42,10),word("29,90",100,35,40,30)];
+for(const retailer of ["lidl","penny"]) {
+ const actual=extractLeafletCandidates(nonKauflandWords,{...meta,retailer});
+ const expected=extractLeafletCandidates(nonKauflandWords.map(w=>({...w})),{...meta,retailer});
+ assert.deepEqual(actual,expected,retailer+" output must remain deterministic");
+}
 console.log("Kaufland regression checks passed");
