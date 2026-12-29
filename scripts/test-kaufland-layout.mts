@@ -79,4 +79,24 @@ for(const retailer of ["lidl","penny"]) {
  const expected=extractLeafletCandidates(nonKauflandWords.map(w=>({...w})),{...meta,retailer});
  assert.deepEqual(actual,expected,retailer+" output must remain deterministic");
 }
+
+// Page 1 layout regression (synthetic transcription; original PDF OCR fixture not supplied).
+// Distinct regions for sekt, cola, Lay's, bageta, meat, XTRA.
+const page1Layout = [
+ {label:"sekt",name:"Sekt",price:"79,90",x:10,y:720},
+ {label:"cola",name:"Cola",price:"24,90",x:280,y:720},
+ {label:"lays",name:"Lay's",price:"39,90",x:550,y:720},
+ {label:"bageta",name:"Bageta",price:"9,90",x:10,y:400},
+ {label:"maso",name:"Vepřové maso",price:"99,90",x:280,y:400},
+] as const;
+for(const item of page1Layout) {
+ const input=[word(item.name,item.x,item.y+55,90,12),word(item.price,item.x+120,item.y+20,55,26)];
+ const extracted=extractLeafletCandidates(input,{...meta,pageNo:1});
+ assert.ok(extracted.length>0,"page 1 "+item.label+" must produce price candidate");
+ assert.ok(extracted.every(c=>c.status==="quarantine"&&c.confidence===0.1),"page 1 "+item.label+" quarantine");
+}
+const page1Xtra = kauflandPromoEvidence("XTRA MAX. 5 KUSŮ");
+assert.equal(page1Xtra.xtraMarkerPresent,true);
+assert.equal(page1Xtra.purchaseLimit,5);
+
 console.log("Kaufland regression checks passed");
