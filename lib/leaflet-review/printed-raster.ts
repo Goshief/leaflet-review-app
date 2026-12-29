@@ -1,4 +1,6 @@
 import type { PennyPrintedBlock } from "./penny-product-blocks.ts";
+import type { KauflandRasterOnlyBlock } from "./retailer-printed-blocks.ts";
+type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
 type Box={x:number;y:number;width:number;height:number};
 type RasterImage={width:number;height:number};
 type Ocr={text:string;bbox:{x0:number;y0:number;x1:number;y1:number}};
@@ -8,12 +10,24 @@ const money=(n:number)=>n.toFixed(2).replace(".","");
 const tokens=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().match(/[a-z0-9]+/g)??[];
 /** Verify the printed caption and sale digits independently from the PDF's text layer.
  * No fuzzy substitution, no AI, and never approve a product with flagged conditions. */
-export function rasterProof(b:PennyPrintedBlock,caption:string,pack:string,price:string,cents=""){
+export function rasterProof(b:RasterBlock,caption:string,pack:string,price:string,cents=""){
  const wanted=tokens(b.name).filter(t=>t.length>=2);
  const got=norm(caption);
  const label=wanted.length>0&&got.includes(norm(b.name))&&wanted.join("").length>=5;
  const quantity=new RegExp("(^|[^0-9])"+norm(b.packText)+"(?![a-z])").test(pack.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/\s|[,.]/g,""));
  const digits=price.replace(/\D/g,""),exact=money(b.sale);
+ // Missing unit-price evidence is allowed only on the dedicated Kaufland
+ // candidate type; require exact title, pack and all price digits, no arithmetic.
+ if(b.unitPrice===null){
+  const exactLabel=wanted.length>0&&wanted.join("").length>=5&&tokens(caption).join(" ")===tokens(b.name).join(" ");
+  const exactQuantity=pack.trim().toLowerCase().replace(/\s+/g,"").replace(",",".")===b.packText.trim().toLowerCase().replace(/\s+/g,"").replace(",",".");
+  const cleanPrice=price.trim().replace(/^Kč\s*|\s*Kč$/giu,"").trim();
+  const whole=exact.slice(0,-2),halere=exact.slice(-2);
+  const full=/^\d{1,4}(?:[,.]\s*|\s+)\d{2}$/.test(cleanPrice)&&digits===exact;
+  const split=cleanPrice===whole&&cents.trim()===halere;
+  const sale=full||split;
+  return {label:exactLabel,quantity:exactQuantity,sale,priceMode:sale?"full_raster":"unverified",pass:exactLabel&&exactQuantity&&sale&&b.warnings.length===0};
+ }
  const basis=/^(1|100)(kg|g|l|ml|ks)$/i.exec(b.unitBasis.replace(/\s/g,""));
  const physical=(q:number,u:string)=>q*(/^(kg|l)$/i.test(u)?1000:1);
  const unitTotal=basis?b.unitPrice*physical(b.qty,b.packUnit)/physical(Number(basis[1]),basis[2]!):NaN;
@@ -27,11 +41,11 @@ export function rasterProof(b:PennyPrintedBlock,caption:string,pack:string,price
  const priceMode=exactVisual?"full_raster":exactArithmetic?"raster_major_and_exact_printed_unit_arithmetic":"unverified";
  return {label,quantity,sale,priceMode,pass:label&&quantity&&sale&&b.warnings.length===0};
 }
-export async function verifyPennyRasterPage(image:RasterImage,pdfWidth:number,pdfHeight:number,blocks:PennyPrintedBlock[],worker:Work){
+export async function verifyPennyRasterPage<T extends RasterBlock>(image:RasterImage,pdfWidth:number,pdfHeight:number,blocks:T[],worker:Work){
  const {createCanvas}=await import("@napi-rs/canvas");
  // Crop *only* original printed pixels. Keep rows separated and columns distinct.
  const candidates=blocks.filter(b=>!b.warnings.length&&b.name.length>=5&&b.priceBox&&b.packBox);
- const result: {block:PennyPrintedBlock;proof:ReturnType<typeof rasterProof>;ocr:{caption:string;pack:string;price:string;cents:string}}[]=[];
+ const result: {block:T;proof:ReturnType<typeof rasterProof>;ocr:{caption:string;pack:string;price:string;cents:string}}[]=[];
  for(let start=0;start<candidates.length;start+=12){
   const group=candidates.slice(start,start+12);const rowHeight=160,colWidth=440,canvas=createCanvas(4*colWidth,rowHeight*group.length);
   const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);

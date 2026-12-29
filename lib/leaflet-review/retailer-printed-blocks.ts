@@ -55,3 +55,41 @@ export function findRetailerPrintedBlocks(words:OcrWord[]):PennyPrintedBlock[]{
  }
  return out.filter(r=>out.filter(s=>Math.abs(s.anchor.x-r.anchor.x)<.2&&Math.abs(s.anchor.y-r.anchor.y)<.2).length===1);
 }
+
+/** A Kaufland-only raster candidate, with missing unit-price evidence represented
+ * explicitly rather than calculated or fabricated. Never pass it to publishing. */
+export type KauflandRasterOnlyBlock=Omit<PennyPrintedBlock,"unitPrice"|"unitBasis"|"unitBox">&{
+ unitPrice:null;unitBasis:null;unitBox:null;
+};
+export function findKauflandRasterOnlyBlocks(words:OcrWord[],existing:PennyPrintedBlock[]):KauflandRasterOnlyBlock[]{
+ const anchors=words.filter(w=>w.h>=12&&/^(?:Kč\s*)?\d{1,4}[,.]\d{2}$/.test(w.text.trim()));
+ const hs=words.map(w=>w.h).filter(h=>h>=3&&h<=20).sort((a,b)=>a-b),mid=hs[Math.floor(hs.length/2)]??7;
+ const ls=lines(words,Math.max(15,mid*2.7)),out:KauflandRasterOnlyBlock[]=[];
+ for(const p of ls){
+  const pm=pack.exec(p.text);if(!pm)continue;
+  const qty=num(pm[1]!),packUnit=pm[2]!.toLowerCase();if(qty<=0)continue;
+  // Without arithmetic, require an unambiguous nearby sale anchor and title.
+  const nearby=anchors.filter(a=>Math.abs(a.x-p.x)<=Math.max(70,a.h*3)&&Math.abs(a.y-p.y)<=Math.max(35,a.h*1.6));
+  if(nearby.length!==1)continue;
+  const a=nearby[0]!,sale=num(a.text.replace(/^Kč\s*/,""));if(sale<=0||existing.some(b=>Math.abs(b.anchor.x-a.x)<.2&&Math.abs(b.anchor.y-a.y)<.2))continue;
+  const above:Line[]=[];let y=p.y;
+  for(let i=0;i<5;i++){
+   const near=ls.filter(l=>l!==p&&Math.abs(l.x-p.x)<=Math.max(5,l.h*.45)&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
+   if(near.length!==1)break;
+   const l=near[0]!;if(nonName.test(l.text)||condition.test(l.text)||pack.test(l.text)||!/[\p{L}]{3}/u.test(l.text))break;above.unshift(l);y=l.y;
+  }
+  if(!above.length)continue;
+  const name=above.map(l=>l.text).join(" ").trim();if(name.length<5||name.length>100||nonName.test(name)||condition.test(name))continue;
+  const b=box([...above.flatMap(l=>l.words),...p.words,a]);
+  if(anchors.some(w=>w!==a&&w.x>=b.x-1&&w.x<=b.x+b.width+1&&w.y>=b.y-1&&w.y<=b.y+b.height+1))continue;
+  const local=words.filter(w=>w.x>=b.x-9&&w.x<=b.x+b.width+9&&w.y>=b.y-12&&w.y<=b.y+b.height+Math.max(38,a.h*2.7));
+  if(condition.test(local.map(w=>w.text).join(" ")))continue;
+  // Do not turn unreadable or conflicting printed unit-price evidence into a
+  // missing-unit exception, including common fragmented Kaufland labels.
+  if(ls.some(l=>l.x>=b.x-9&&l.x<=b.x+b.width+9&&l.y>=b.y-12&&l.y<=b.y+b.height+Math.max(38,a.h*2.7)&&(unitPrefix.test(l.text)||unitSuffix.test(l.text))))continue;
+  if(/(?:=\s*(?:1|100)\s*(?:kg|g|ml|l|ks)\b|K\s*č\s*\/\s*(?:1|100)?\s*(?:kg|g|ml|l|ks)\b|multikauf)/iu.test(local.map(w=>w.text).join(" ")))continue;
+  const nameBox=box(above.flatMap(l=>l.words));
+  out.push({anchor:{x:a.x,y:a.y,raw:a.text},name,caption:name,detail:"",packText:pm[1]+" "+packUnit,qty,packUnit,unitPrice:null,unitBasis:null,unitBox:null,sale,old:null,box:b,nameBox,captionBox:nameBox,packBox:box(p.words),priceBox:box([a]),warnings:[]});
+ }
+ return out.filter(r=>out.filter(s=>Math.abs(s.anchor.x-r.anchor.x)<.2&&Math.abs(s.anchor.y-r.anchor.y)<.2).length===1);
+}

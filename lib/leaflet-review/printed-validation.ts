@@ -1,21 +1,22 @@
 import {createHash} from "node:crypto";
 import {textItemsToOcrWords} from "../pdf/text-words";
 import {findPennyProductBlocks,type PennyPrintedBlock} from "./penny-product-blocks";
-import {findRetailerPrintedBlocks} from "./retailer-printed-blocks";
+import {findRetailerPrintedBlocks,findKauflandRasterOnlyBlocks,type KauflandRasterOnlyBlock} from "./retailer-printed-blocks";
 import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
 const VERSION="printed-raster-v5";
 const eligible=new Set(["albert","billa","kaufland","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
-const sameAnchor=(row:any,b:PennyPrintedBlock,tolerance=.2)=>{const a=row.extraction_payload?.main_price;return !!a&&Math.abs(Number(a.x)-b.anchor.x)<tolerance&&Math.abs(Number(a.y)-b.anchor.y)<tolerance;};
+type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
+const sameAnchor=(row:any,b:RasterBlock,tolerance=.2)=>{const a=row.extraction_payload?.main_price;return !!a&&Math.abs(Number(a.x)-b.anchor.x)<tolerance&&Math.abs(Number(a.y)-b.anchor.y)<tolerance;};
 const protectedRow=(r:any)=>r.status==="approved"||r.status==="rejected"||r.field_evidence?.manual_edit||r.approved_offer_id!=null;
 const conditional=(r:any)=>r.loyalty_required===true||r.price_loyalty!=null||r.price_without_loyalty!=null||r.minimum_quantity!=null||r.promo_condition!=null||r.promo_label!=null||r.item_valid_from!=null||r.item_valid_to!=null;
 const literal=(b:PennyPrintedBlock)=>[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ").replace(/\*+/g,"").replace(/\s{2,}/g," ").trim();
 const blockedLabel=/(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu;
 const normalize=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).sort().join(" ");
 const ev=(raw_text:string,bbox:PennyPrintedBlock["box"])=>({source:"pdf_text",raw_text,bbox});
-export function safePrintedBlock(b:PennyPrintedBlock,other:PennyPrintedBlock[]){
+export function safePrintedBlock(b:RasterBlock,other:RasterBlock[]){
  return !b.warnings.length&&!blockedLabel.test(b.name+" "+b.detail)&&!other.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
 }
 export function candidatePatch(row:any,b:PennyPrintedBlock,doc:any,sourceSha:string,pageHash:string,ocr:unknown,priceMode:string){
@@ -86,7 +87,8 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
    if(pageHash!==p.source_text_hash)continue;
    const rows=all.filter((r:any)=>r.page_no===pageNo);
    const generic=extractLeafletCandidates(words,{pageNo,validFrom:doc.valid_from,validTo:doc.valid_to,retailer:doc.retailer_id});
-   const blocks=doc.retailer_id==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(generic,words));
+   const standard=doc.retailer_id==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(generic,words));
+   const blocks:RasterBlock[]=doc.retailer_id==="kaufland"?[...standard,...findKauflandRasterOnlyBlocks(words,standard)]:standard;
    totalBlocks+=blocks.length;const candidates=blocks.filter(b=>safePrintedBlock(b,blocks)&&!rows.some((r:any)=>sameAnchor(r,b)&&(protectedRow(r)||conditional(r))));safeCandidates+=candidates.length;
    let count=0,approved=0;
    if(candidates.length){
@@ -98,7 +100,8 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
      await rp.render({scale:Math.min(3.5,3200/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
      if(image){
       const rasterOutcomes=await verifyPennyRasterPage(image,w,h,candidates,worker);
-      for(const item of rasterOutcomes.filter(x=>x.proof.pass)){count++;const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);outcomes[result]=(outcomes[result]??0)+1;if(result==="approved"||result==="linked")approved++;}
+      for(const item of rasterOutcomes.filter(x=>x.proof.pass)){count++;if(item.block.unitPrice===null)continue; // Raster-only Kaufland proof: no publication or audit.
+       const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);outcomes[result]=(outcomes[result]??0)+1;if(result==="approved"||result==="linked")approved++;}
      }
     }finally{image=null;rp.close();}
    }
