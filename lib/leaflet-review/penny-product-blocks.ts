@@ -17,7 +17,7 @@ function lines(words:OcrWord[]):Line[]{
  for(const w of row.sort((a,b)=>a.x-b.x)){const prev=group.at(-1);if(prev&&w.x-prev.x-prev.w>4.5)flush();group.push(w);}flush();}
  return out;
 }
-export type PennyPrintedBlock = {anchor:{x:number;y:number;raw:string};name:string;detail:string;packText:string;qty:number;packUnit:string;unitPrice:number;unitBasis:string;sale:number;old:number|null;box:ReturnType<typeof bbox>;nameBox:ReturnType<typeof bbox>;packBox:ReturnType<typeof bbox>;unitBox:ReturnType<typeof bbox>;priceBox:ReturnType<typeof bbox>;captionBox:ReturnType<typeof bbox>;warnings:string[];caption:string};
+export type PennyPrintedBlock = {anchor:{x:number;y:number;raw:string};name:string;detail:string;packText:string;qty:number;packUnit:string;unitPrice:number;unitBasis:string;unitDerived?:boolean;sale:number;old:number|null;box:ReturnType<typeof bbox>;nameBox:ReturnType<typeof bbox>;packBox:ReturnType<typeof bbox>;unitBox:ReturnType<typeof bbox>;priceBox:ReturnType<typeof bbox>;captionBox:ReturnType<typeof bbox>;warnings:string[];caption:string};
 export function findPennyProductBlocks(words:OcrWord[]){
  const ls=lines(words),anchors=words.filter(w=>w.h>=16.5&&/^\d{1,4}[,.]\d{2}$/.test(w.text));
  const result: PennyPrintedBlock[]=[];

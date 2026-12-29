@@ -21,3 +21,11 @@ const mixed={...original,product_name:"BAGETA FRANCOUZSKÁ LISTOVÉ TĚSTO BOHEM
 assert.equal(recoverPennyPrintedPair(mixed,words).product_name,"BAGETA FRANCOUZSKÁ");
 assert.equal(recoverPennyPrintedPair(mixed,words).status,"quarantine");
 console.log("Penny actual PDF label evidence: 13 checks passed");
+
+import {rasterProof} from "../lib/leaflet-review/printed-raster.ts";
+const derived={name:"Vepřová kýta bez kosti",packText:"1 kg",sale:59.9,qty:1,packUnit:"kg",unitBasis:"1kg",unitPrice:59.9,unitDerived:true,warnings:[]} as Parameters<typeof rasterProof>[0];
+assert.equal(rasterProof(derived,"Vepřová kýta bez kosti","cena za 1 kg","59,90").pass,true);
+assert.equal(rasterProof(derived,"Vepřová kýta bez kosti","cena za 1 kg","59").pass,false);
+assert.equal(rasterProof(derived,"Vepřová kýta bez kosti","cena za 1 kg","59,80").pass,false);
+assert.equal(rasterProof(derived,"Jiný výrobek","cena za 1 kg","59,90").pass,false);
+console.log("Calculated unit price requires full independent visual price");

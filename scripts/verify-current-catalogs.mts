@@ -16,7 +16,7 @@ const fixtures=JSON.parse(await readFile(new URL("./current-catalog-fixtures.jso
 const allowed=new Set(["view.publitas.com","assets.leaflets.schwarz","files.rewe.co.at","www.rossmann.cz","gapi.globus.cz","liveecpaperdmp.blob.core.windows.net"]);
 const max=75*1024*1024;
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
-const safe=(b:any,all:any[])=>!b.warnings.length&&!/(?:různé|vybrané|další)\s*(?:\|\s*)?druhy|[*]|(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu.test(b.name+" "+b.detail)&&!all.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
+const safe=(b:any,all:any[])=>!b.warnings.length&&!/(?:různé|vybrané|další|více)\s*(?:\|\s*)?druhy|[*]|(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu.test(b.name+" "+b.detail)&&!all.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
 async function original(f:Doc){
  let url=new URL(f.retailer_id==="penny"?pennyPdfSource(f.source_url):f.source_url);
  for(let i=0;i<3;i++){

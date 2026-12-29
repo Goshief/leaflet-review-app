@@ -22,7 +22,7 @@ export function rasterProof(b:PennyPrintedBlock,caption:string,pack:string,price
  // A raised, tiny haléř suffix can be illegible to OCR. The full sale price
  // still comes directly from the original text layer; require the visual
  // whole-koruna digits and a separate *exact* printed unit-price cross-check.
- const exactArithmetic=major&&Math.abs(unitTotal-b.sale)<.005;
+ const exactArithmetic=!b.unitDerived&&major&&Math.abs(unitTotal-b.sale)<.005;
  const sale=exactVisual||exactArithmetic;
  const priceMode=exactVisual?"full_raster":exactArithmetic?"raster_major_and_exact_printed_unit_arithmetic":"unverified";
  return {label,quantity,sale,priceMode,pass:label&&quantity&&sale&&b.warnings.length===0};
