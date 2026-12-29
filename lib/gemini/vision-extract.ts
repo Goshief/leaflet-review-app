@@ -63,7 +63,7 @@ export async function geminiVisionExtractText(params: {
       },
     ],
     generation_config: {
-      temperature: 0,
+      ...(params.model === "gemini-helium" ? {} : { temperature: 0 }),
       max_output_tokens: 8192,
     },
   };
