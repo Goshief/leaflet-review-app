@@ -52,7 +52,7 @@ export async function publishVerifiedBlock(s:any,doc:any,pageNo:number,rows:any[
   return "changed";
  }
  const result=await s.rpc("approve_printed_leaflet_candidate",{p_candidate_id:saved.id,p_expected_updated_at:saved.updated_at,p_dry_run:false});
- if(result.error)throw Error("approval RPC failed");
+ if(result.error)throw Error("approval RPC failed: "+(result.error.code??"err")+" "+(result.error.message??"").slice(0,80));
  return result.data?.state??"unknown";
 }
 async function pdf(bytes:Uint8Array){
@@ -72,7 +72,7 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  const all=data.data??[];
  const pages=(states.data??[]).filter((p:any)=>all.some((r:any)=>r.page_no===p.page_no&&!protectedRow(r))&&!all.some((r:any)=>r.page_no===p.page_no&&r.extraction_payload?.printed_scan?.version===VERSION&&r.extraction_payload?.printed_scan?.source_sha256===sourceSha&&r.extraction_payload?.printed_scan?.page_text_sha256===p.source_text_hash));
  if(!pages.length)return {verified:0,published:0,pages:0,skipped:true};
- let verified=0,published=0,done=0;
+ let verified=0,published=0,done=0,totalBlocks=0,safeCandidates=0;const outcomes:Record<string,number>={};
  const {PDFiumLibrary}=await import("@hyzyla/pdfium");const {createCanvas}=await import("@napi-rs/canvas");const {createWorker,PSM}=await import("tesseract.js");
  const textDoc=await pdf(bytes);const lib=await PDFiumLibrary.init();const raster=await lib.loadDocument(bytes);
  let worker:Awaited<ReturnType<typeof createWorker>>|undefined;
@@ -86,7 +86,7 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
    const rows=all.filter((r:any)=>r.page_no===pageNo);
    const generic=extractLeafletCandidates(words,{pageNo,validFrom:doc.valid_from,validTo:doc.valid_to,retailer:doc.retailer_id});
    const blocks=doc.retailer_id==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(generic,words));
-   const candidates=blocks.filter(b=>safePrintedBlock(b,blocks)&&!rows.some((r:any)=>sameAnchor(r,b)&&(protectedRow(r)||conditional(r))));
+   totalBlocks+=blocks.length;const candidates=blocks.filter(b=>safePrintedBlock(b,blocks)&&!rows.some((r:any)=>sameAnchor(r,b)&&(protectedRow(r)||conditional(r))));safeCandidates+=candidates.length;
    let count=0,approved=0;
    if(candidates.length){
     worker??=await createWorker("ces+eng");await worker.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT,preserve_interword_spaces:"1"});
@@ -96,8 +96,8 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
      if(w<=0||h<=0||w>1600||h>1600)continue;
      await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pixels=ctx.createImageData(width,height);pixels.data.set(data);ctx.putImageData(pixels,0,0);return new Uint8Array([0]);}});
      if(image){
-      const outcomes=await verifyPennyRasterPage(image,w,h,candidates,worker);
-      for(const item of outcomes.filter(x=>x.proof.pass)){count++;const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);if(result==="approved"||result==="linked")approved++;}
+      const rasterOutcomes=await verifyPennyRasterPage(image,w,h,candidates,worker);
+      for(const item of rasterOutcomes.filter(x=>x.proof.pass)){count++;const result=await publishVerifiedBlock(s,doc,pageNo,rows,item.block,sourceSha,pageHash,item.ocr,item.proof.priceMode,all);outcomes[result]=(outcomes[result]??0)+1;if(result==="approved"||result==="linked")approved++;}
      }
     }finally{rp.close();}
    }
@@ -110,7 +110,7 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
    verified+=count;published+=approved;done++;
   }
  }finally{await worker?.terminate();raster.destroy();lib.destroy();await textDoc.destroy();}
- return {verified,published,pages:done};
+ return {verified,published,pages:done,totalBlocks,safeCandidates,outcomes};
 }
 export function needsPrintedVerification(rows:any[],pageHashes:Map<number,string>){
  return rows.some(r=>!protectedRow(r)&&!r.manual_edit&&pageHashes.has(r.page_no)&&!rows.some(x=>x.page_no===r.page_no&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHashes.get(r.page_no)));
