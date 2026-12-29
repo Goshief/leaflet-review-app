@@ -1,4 +1,4 @@
-import {pennyPdfBelongsToViewer} from "../leaflet-review/penny-pdf-source";
+import {pennyPdfBelongsToViewer} from "../leaflet-review/penny-pdf-source.ts";
 import { renderPdfCover } from "../pdf/render-pages-node.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { allowedCatalogDocument, boundedBytes, readCatalogSource, MAX_CATALOG_PDF_BYTES, type CatalogResult } from "./public-catalog.ts";
