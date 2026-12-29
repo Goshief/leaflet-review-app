@@ -24,9 +24,11 @@ if(!prefix||!/^[a-f0-9]{8}(?:-[a-f0-9-]{1,28})?$/i.test(prefix)||!Number.isInteg
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!url||!key)throw Error("SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY required");
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const leafletId=prefix.toLowerCase()==="2e14c8ea"?"2e14c8ea-82d7-4d88-b0a5-b40fdb046c96":prefix;
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(leafletId))throw Error("Use a full UUID (or the known prefix 2e14c8ea)");
   const {data:matches,error:lookupError}=await db.from("leaflet_documents")
     .select("id,retailer_id,storage_bucket,storage_path,valid_from,valid_to")
-    .ilike("id",prefix+"%").limit(2);
+    .eq("id",leafletId).limit(2);
   if(lookupError)throw Error("Document lookup failed: "+lookupError.message);
   if(matches?.length!==1||matches[0]?.retailer_id!=="kaufland")throw Error("Expected exactly one Kaufland leaflet matching "+prefix);
   const doc=matches[0];
