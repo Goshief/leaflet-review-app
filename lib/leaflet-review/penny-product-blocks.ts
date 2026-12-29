@@ -48,7 +48,6 @@ export function findPennyProductBlocks(words:OcrWord[]){
   const warnings:string[]=[];
   if(nameLines.some((l,i)=>titles.includes(l)&&nameLines.slice(0,i).some(x=>!titles.includes(x))))warnings.push("interleaved_caption");
   const caption=[...nameLines.map(l=>l.text),...pieces.slice(0,-1).map(s=>s.trim())].filter(Boolean).join(" ");
-  if(/[*\/]|(?:různé|vybrané|další)\s*(?:\|\s*)?druhy/iu.test(name+" "+detail)||/,/.test(name))warnings.push("variant_or_footnote");
   if(words.some(w=>w.x>=b.x-8&&w.x<=b.x+b.width+8&&w.y>=b.y-5&&w.y<=b.y+b.height+90&&/(?:MAX\.?|klub|kartou|při koupi|nákup\/den)/iu.test(w.text)))warnings.push("condition_nearby");
   result.push({anchor:{x:a.x,y:a.y,raw:a.text},name,detail,packText,qty,packUnit,unitPrice,unitBasis:m[1]!.replace(/\s+/g,""),sale:number(a.text),old:old.length===1?number(old[0]!.text.replace(/[\s/]/g,"")):null,box:b,nameBox:bbox(titles.flatMap(l=>l.words)),packBox:bbox(p.words),unitBox:bbox(u.words),priceBox:bbox([a]),captionBox:bbox([...nameLines.flatMap(l=>l.words),...p.words]),warnings,caption});
  }
