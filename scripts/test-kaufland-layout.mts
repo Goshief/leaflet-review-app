@@ -73,15 +73,25 @@ assert.equal(xtraRows[0]!.status,"quarantine");
 assert.equal(xtraRows[0]!.confidence,0.1);
 assert.equal(xtraRows[0]!.price_loyalty,null);
 assert.ok(xtraRows[0]!.extraction_payload.kaufland_promo);
-const nonKauflandWords=[word("Jablka",10,70,42,10),word("29,90",100,35,40,30)];
-for(const retailer of ["lidl","penny"]) {
- const actual=extractLeafletCandidates(nonKauflandWords,{...meta,retailer});
- const expected=extractLeafletCandidates(nonKauflandWords.map(w=>({...w})),{...meta,retailer});
- assert.deepEqual(actual,expected,retailer+" output must remain deterministic");
+// Frozen baseline: on pre-adapter extractor, no valid price anchor => no candidates.
+// Compare against a literal baseline, never against a second invocation of current code.
+const nonKauflandWords=[word("Jablka",10,70,42,10),word("bez ceny",100,35,60,10)];
+const preAdapterSnapshots={lidl:[],penny:[]} as const;
+for(const retailer of ["lidl","penny"] as const) {
+ assert.deepEqual(extractLeafletCandidates(nonKauflandWords,{...meta,retailer}),
+   preAdapterSnapshots[retailer],retailer+" pre-adapter zero-anchor snapshot");
 }
-
-// Page 1 layout regression (synthetic transcription; original PDF OCR fixture not supplied).
-// Distinct regions for sekt, cola, Lay's, bageta, meat, XTRA.
+for(const [input,limit] of [
+ ["XTRA MAX. 5 KUSŮ",5],["xtra max 5 ks",5],["XTRA MAX. 5 BALENÍ",5],
+ ["XTRA MAX 5 BALENI",5],["XTRA MAX 5 L",5],["XTRA MAX. 5 KG",5],
+ ["XTRA max. 5 kusu",5]
+] as const) {
+ const result=kauflandPromoEvidence(input);
+ assert.equal(result.xtraMarkerPresent,true,input);
+ assert.equal(result.purchaseLimit,limit,input);
+ assert.equal(result.rawLimitText,input.slice(5),input);
+}
+// Whole-page synthetic spatial fixture, NOT a transcription of the original PDF.
 const page1Layout = [
  {label:"sekt",name:"Sekt",price:"79,90",x:10,y:720},
  {label:"cola",name:"Cola",price:"24,90",x:280,y:720},
@@ -89,14 +99,22 @@ const page1Layout = [
  {label:"bageta",name:"Bageta",price:"9,90",x:10,y:400},
  {label:"maso",name:"Vepřové maso",price:"99,90",x:280,y:400},
 ] as const;
+const page1Words=page1Layout.flatMap(item=>[
+ word(item.name,item.x,item.y+55,90,12),
+ word(item.price,item.x+120,item.y+20,55,26)
+]);
+const page1Rows=extractLeafletCandidates(page1Words,{...meta,pageNo:1});
+assert.equal(page1Rows.length,5,"page 1 must retain five distinct anchors");
+assert.deepEqual(page1Rows.map(r=>r.price_sale).sort((a,b)=>a!-b!),
+ [9.9,24.9,39.9,79.9,99.9],"no foreign price or merged price");
+assert.ok(page1Rows.every(r=>r.status==="quarantine"&&r.confidence===0.1));
 for(const item of page1Layout) {
- const input=[word(item.name,item.x,item.y+55,90,12),word(item.price,item.x+120,item.y+20,55,26)];
- const extracted=extractLeafletCandidates(input,{...meta,pageNo:1});
- assert.ok(extracted.length>0,"page 1 "+item.label+" must produce price candidate");
- assert.ok(extracted.every(c=>c.status==="quarantine"&&c.confidence===0.1),"page 1 "+item.label+" quarantine");
+ const row=page1Rows.find(r=>r.price_sale===Number(item.price.replace(",",".")));
+ assert.ok(row,"missing "+item.label);
+ assert.ok(row!.source_bbox,"missing bbox for "+item.label);
+ assert.ok(row!.extraction_payload.kaufland_original_words);
 }
-const page1Xtra = kauflandPromoEvidence("XTRA MAX. 5 KUSŮ");
-assert.equal(page1Xtra.xtraMarkerPresent,true);
+const page1Xtra=kauflandPromoEvidence("XTRA MAX. 5 KUSŮ");
 assert.equal(page1Xtra.purchaseLimit,5);
-
+assert.equal(page1Xtra.rawLimitText,"MAX. 5 KUSŮ");
 console.log("Kaufland regression checks passed");
