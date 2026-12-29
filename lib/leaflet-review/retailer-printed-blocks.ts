@@ -37,11 +37,11 @@ export function findRetailerPrintedBlocks(words:OcrWord[]):PennyPrintedBlock[]{
   if(!inline&&possible.length!==1)continue;
   const p=inline?u:possible[0]!,pm=inline??pack.exec(p.text)!;
   const qty=num(pm[1]!),packUnit=pm[2]!.toLowerCase();if(qty<=0||dim(packUnit)!==dim(m.unit))continue;
-  const candidates=anchors.filter(a=>{const sale=num(a.text.replace(/^Kč\s*/,"").replace(/,-$/,".00"));return Math.abs(a.x-p.x)<=Math.max(105,a.h*4.5)&&Math.abs(a.y-p.y)<=Math.max(115,a.h*4.8)&&Math.abs(sale*scale(m.basis,m.unit)/scale(qty,packUnit)-m.price)<=.012;});
+  const candidates=anchors.filter(a=>{const sale=num(a.text.replace(/^Kč\s*/,"").replace(/,-$/,".00"));return Math.abs(a.x-p.x)<=Math.max(105,a.h*4.5)&&Math.abs(a.y-p.y)<=Math.max(115,a.h*4.8)&&Math.abs(sale*scale(m.basis,m.unit)/scale(qty,packUnit)-m.price)<=.05;});
   if(candidates.length!==1)continue;
   const a=candidates[0]!,sale=num(a.text.replace(/^Kč\s*/,"").replace(/,-$/,".00"));
   const above:Line[]=[];let y=Math.max(p.y,u.y);
-  for(let i=0;i<5;i++){const near=ls.filter(l=>l!==p&&l!==u&&Math.abs(l.x-p.x)<=Math.max(2.5,l.h*.22)&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*1.8);
+  for(let i=0;i<5;i++){const near=ls.filter(l=>l!==p&&l!==u&&Math.abs(l.x-p.x)<=Math.max(5,l.h*.45)&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
    if(near.length!==1)break;const l=near[0]!;if(nonName.test(l.text)||condition.test(l.text)||pack.test(l.text)||!/[\p{L}]{3}/u.test(l.text))break;above.unshift(l);y=l.y;}
   if(!above.length)continue;
   const name=above.map(l=>l.text).join(" ").trim();
