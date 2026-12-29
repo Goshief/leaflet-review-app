@@ -4,7 +4,7 @@ import type { OcrWord } from "../ocr/types.ts";
 const CODE = /\bS\d+-CZ-KW\d+-LFT-\d+_TS-\d{4}-\d{2}\b/giu;
 const INVALID = /^(?:KUPTE\s+PŘEPRAVKU|AKCE|POUZE|RŮZNÉ\s+DRUHY(?:\s+(?:AKCE|POUZE))?)$/iu;
 const XTRA = /\b(?:KAUFLAND\s+CARD\s+)?XTRA\b/iu;
-const LIMIT = /(?:^|[^\\p{L}\\p{N}])((?:MAX\\.?|MAXIMÁLNĚ|MAXIMALNE|LIMIT))\\s*(\\d+)\\s*(KS|KUSŮ|KUSU|BALENÍ|BALENI|KG|L)(?![\\p{L}\\p{N}])/iu;
+const LIMIT = /(?:^|[^\p{L}\p{N}])(?:MAX\.?|MAXIMÁLNĚ|MAXIMALNE|LIMIT)\s*(\d+)\s*(?:KS|KUSŮ|KUSU|BALENÍ|BALENI|KG|L)(?![\p{L}\p{N}])/iu;
 const SECONDARY = /\b(?:BĚŽNÁ\s+CENA|PŮVODNÍ\s+CENA|CENA\s+ZA|1\s*KG|100\s*G|1\s*L|100\s*ML)\b/iu;
 const money = (s: string) => {
   const m = s.trim().match(/^(\d{1,4})(?:[,.](\d{2})|,-)$/);
@@ -19,7 +19,7 @@ export function sanitizeKauflandName(raw: string | null): string | null {
 export function kauflandPromoEvidence(sourceText: string | null) {
   const raw = sourceText ?? "";
   const limit = raw.match(LIMIT);
-  return { xtraMarkerPresent: XTRA.test(raw), purchaseLimit: limit ? Number(limit[2]) : null,
+  return { xtraMarkerPresent: XTRA.test(raw), purchaseLimit: limit ? Number(limit[1]) : null,
     rawLimitText: limit ? limit[0].trim() : null, rawSourceText: raw };
 }
 export type KauflandAnchorProposal = {
