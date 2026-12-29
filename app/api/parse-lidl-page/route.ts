@@ -209,7 +209,7 @@ async function extractWithGeminiVision(
 ): Promise<NextResponse> {
   const geminiKey = process.env.GEMINI_API_KEY!.trim();
   const geminiModel =
-    process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+    process.env.GEMINI_MODEL?.trim() || "gemini-helium";
 
   const gem = await geminiVisionExtractText({
     apiKey: geminiKey,
