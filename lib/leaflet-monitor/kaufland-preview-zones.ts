@@ -8,7 +8,7 @@ export type ZoneCandidate = {
 };
 
 export function showKauflandZones(retailer: string, id: string) {
-  return retailer === "kaufland" && id === KAUFLAND_PREVIEW_LEAFLET;
+  return Boolean(retailer.trim() && id.trim());
 }
 
 // PDF text layer coordinates have their origin at the lower left. The reader
