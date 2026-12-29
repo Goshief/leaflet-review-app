@@ -1,0 +1,106 @@
+[
+  {
+    "id": "e8f2a6b9-544b-4fc5-b375-a965734ce19a",
+    "retailer_id": "albert",
+    "source_url": "https://view.publitas.com/90263/3628314/pdfs/cdf93112-7183-4cb8-8493-1eff6da6c4f9.pdf",
+    "page_count": 35,
+    "valid_from": "2026-12-27",
+    "valid_to": "2027-01-03"
+  },
+  {
+    "id": "536ca186-439d-4239-85aa-983399a04387",
+    "retailer_id": "albert",
+    "source_url": "https://view.publitas.com/90263/3628314/pdfs/d9546a87-13b3-40e7-8c86-719b6a4848be.pdf",
+    "page_count": 35,
+    "valid_from": "2026-12-27",
+    "valid_to": "2027-01-03"
+  },
+  {
+    "id": "98c08e77-80fc-403f-bb82-e4dba9737774",
+    "retailer_id": "albert",
+    "source_url": "https://view.publitas.com/90263/3628312/pdfs/55864f9e-66e2-4c5e-817d-529c8b060a47.pdf",
+    "page_count": 46,
+    "valid_from": "2026-12-27",
+    "valid_to": "2027-01-03"
+  },
+  {
+    "id": "492fb4d9-9b34-4c94-b7ca-735130dfcfd6",
+    "retailer_id": "albert",
+    "source_url": "https://view.publitas.com/90263/3628312/pdfs/ea75af35-908d-4e17-915b-190eed7762ea.pdf",
+    "page_count": 46,
+    "valid_from": "2026-12-27",
+    "valid_to": "2027-01-03"
+  },
+  {
+    "id": "5048672b-91c3-482a-83ee-a8895e498d0f",
+    "retailer_id": "billa",
+    "source_url": "https://view.publitas.com/64069/2709538/pdfs/0663d42e-0b64-4379-ae1a-f8281ab261ef.pdf",
+    "page_count": 32,
+    "valid_from": "2026-12-27",
+    "valid_to": "2026-12-31"
+  },
+  {
+    "id": "23306f6a-2e66-4c17-ada7-93df8bfc0bd5",
+    "retailer_id": "globus",
+    "source_url": "https://gapi.globus.cz/OnlineAsset/3/asset?assetID=96717f28-ef5b-42a8-b951-6f9422f42d3c",
+    "page_count": null,
+    "valid_from": "2026-12-09",
+    "valid_to": "2026-12-31"
+  },
+  {
+    "id": "6d1e1660-2678-4e07-ac2f-215e8cccba91",
+    "retailer_id": "globus",
+    "source_url": "https://gapi.globus.cz/OnlineAsset/3/asset?assetID=7e6832b2-3c69-45a6-af69-8b3ffb08b742",
+    "page_count": null,
+    "valid_from": "2026-12-27",
+    "valid_to": "2026-12-31"
+  },
+  {
+    "id": "7b30e997-419e-4357-a5f8-e4b2360bd598",
+    "retailer_id": "globus",
+    "source_url": "https://gapi.globus.cz/OnlineAsset/3/asset?assetID=58fc1e62-628f-4e2c-bc88-0353ca3f93b5",
+    "page_count": null,
+    "valid_from": "2026-12-27",
+    "valid_to": "2026-12-31"
+  },
+  {
+    "id": "24fbc57c-6c07-4893-b530-ca111f842296",
+    "retailer_id": "globus",
+    "source_url": "https://gapi.globus.cz/OnlineAsset/3/asset?assetID=8573f8d4-324d-43a4-8733-684a60bafc0c",
+    "page_count": null,
+    "valid_from": "2026-12-27",
+    "valid_to": "2026-12-31"
+  },
+  {
+    "id": "2e14c8ea-82d7-4d88-b0a5-b40fdb046c96",
+    "retailer_id": "kaufland",
+    "source_url": "https://assets.leaflets.schwarz/leaflets/pdfs/01a27af3-6d5e-782b-8a5e-638d3086c0d5/Kaufland-28-12-2026-05-01-2027-00.pdf",
+    "page_count": 54,
+    "valid_from": "2026-12-28",
+    "valid_to": "2027-01-05"
+  },
+  {
+    "id": "dfd3ced0-388f-495f-a07a-2cf73882d9f0",
+    "retailer_id": "kaufland",
+    "source_url": "https://assets.leaflets.schwarz/leaflets/pdfs/01a29ded-503a-7450-8398-0141f8866f4f/Kaufland-28-12-2026-05-01-2027-00.pdf",
+    "page_count": 14,
+    "valid_from": "2026-12-28",
+    "valid_to": "2027-01-05"
+  },
+  {
+    "id": "fba0ee80-ccc7-4800-928d-44e0d211c0e1",
+    "retailer_id": "penny",
+    "source_url": "https://files.rewe.co.at/PennyIntLeaflet/CZ/02_01_2027_nwczgdiebsze45fef1s5f5454f45eUUGDuhd4/",
+    "page_count": null,
+    "valid_from": "2027-01-02",
+    "valid_to": "2027-01-05"
+  },
+  {
+    "id": "c850fa57-287d-4509-941d-c6d42a7a7b35",
+    "retailer_id": "rossmann",
+    "source_url": "https://www.rossmann.cz/obsah/-a108009--pdf-OsrQ2nqa/akcni-letak-ra51-2026-2?v=a536915",
+    "page_count": 24,
+    "valid_from": "2026-12-16",
+    "valid_to": "2027-01-05"
+  }
+]

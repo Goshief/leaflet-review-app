@@ -55,7 +55,16 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/cron/lidl-pages": ["./node_modules/@hyzyla/pdfium/**/*"],
     "/api/cron/review-lidl": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs","./node_modules/pdfjs-dist/legacy/build/pdf.mjs"],
+    "/api/cron/verify-printed-catalog/*": [
+      ...TESSERACT_RUNTIME,
+      "./node_modules/@hyzyla/pdfium/**/*",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "./node_modules/pdfjs-dist/standard_fonts/**/*",
+      "./node_modules/pdfjs-dist/cmaps/**/*",
+    ],
     "/api/cron/sync-leaflet-catalog/*": [
+      ...TESSERACT_RUNTIME,
       "./node_modules/@hyzyla/pdfium/**/*",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
       "./node_modules/pdfjs-dist/legacy/build/pdf.mjs",
