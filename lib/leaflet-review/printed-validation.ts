@@ -5,14 +5,14 @@ import {findRetailerPrintedBlocks} from "./retailer-printed-blocks";
 import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
-const VERSION="printed-raster-v4";
+const VERSION="printed-raster-v5";
 const eligible=new Set(["albert","billa","kaufland","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
 const sameAnchor=(row:any,b:PennyPrintedBlock,tolerance=.2)=>{const a=row.extraction_payload?.main_price;return !!a&&Math.abs(Number(a.x)-b.anchor.x)<tolerance&&Math.abs(Number(a.y)-b.anchor.y)<tolerance;};
 const protectedRow=(r:any)=>r.status==="approved"||r.status==="rejected"||r.field_evidence?.manual_edit||r.approved_offer_id!=null;
 const conditional=(r:any)=>r.loyalty_required===true||r.price_loyalty!=null||r.price_without_loyalty!=null||r.minimum_quantity!=null||r.promo_condition!=null||r.promo_label!=null||r.item_valid_from!=null||r.item_valid_to!=null;
-const literal=(b:PennyPrintedBlock)=>[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ");
-const blockedLabel=/(?:různé|vybrané|další)\s*(?:\|\s*)?druhy|[*]|(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu;
+const literal=(b:PennyPrintedBlock)=>[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ").replace(/\*+/g,"").replace(/\s{2,}/g," ").trim();
+const blockedLabel=/(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu;
 const normalize=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).sort().join(" ");
 const ev=(raw_text:string,bbox:PennyPrintedBlock["box"])=>({source:"pdf_text",raw_text,bbox});
 export function safePrintedBlock(b:PennyPrintedBlock,other:PennyPrintedBlock[]){
