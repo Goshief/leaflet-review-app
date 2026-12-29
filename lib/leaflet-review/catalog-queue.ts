@@ -3,21 +3,22 @@ import {processLeafletPdf} from "./processor";
 import {pennyPdfSource,pennyPdfSourceFromTitle} from "./penny-pdf-source";
 import type {getSupabaseAdmin} from "@/lib/supabase/admin";
 
-export async function catalogBytes(store:CatalogRetailer,source:string){
+export async function catalogBytes(store:CatalogRetailer,source:string,onResolved?:(source:string)=>Promise<void>){
   const viewer=allowedCatalogDocument(store,source,"viewer")?source:null;
   if(viewer)source=pennyPdfSource(viewer);
   else if(!allowedCatalogDocument(store,source))throw new Error("Unsupported PDF source");
-  let response:Response;
+  let response:Response;let resolved:string|null=null;
   try {response=await readCatalogSource(source,fetch,MAX_CATALOG_PDF_BYTES);}
   catch(error){
     if(!viewer||!(error instanceof Error)||error.message!=="source_http_404")throw error;
     const html=new TextDecoder().decode(await boundedBytes(await readCatalogSource(viewer,fetch,512*1024),512*1024));
     const actual=pennyPdfSourceFromTitle(viewer,html);
     if(actual===source)throw error;
-    response=await readCatalogSource(actual,fetch,MAX_CATALOG_PDF_BYTES);
+    response=await readCatalogSource(actual,fetch,MAX_CATALOG_PDF_BYTES);resolved=actual;
   }
   const bytes=await boundedBytes(response,MAX_CATALOG_PDF_BYTES);
   if(new TextDecoder().decode(bytes.subarray(0,5))!=="%PDF-") throw new Error("Invalid PDF");
+  if(resolved&&onResolved)await onResolved(resolved);
   return bytes;
 }
 
@@ -44,9 +45,14 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
   if(!claim) return ({ok:true,skipped:true});
   const resumeIncomplete=!recovery&&retailer!=="lidl"&&data.processing_status==="failed"&&data.page_count!=null;
   try{
-    const bytes=await catalogBytes(retailer,data.source_url??"");
+    let actualSource=data.source_url;
+    const bytes=await catalogBytes(retailer,data.source_url??"",async actual=>{
+      if((data.leaflet_item_candidates?.[0]?.count??0)!==0)return;
+      const saved=await supabase.from("leaflet_documents").update({source_url:actual}).eq("id",data.id).eq("processing_status","processing").eq("source_url",data.source_url??"").select("id").maybeSingle();
+      if(saved.error||!saved.data)throw Error("edition_identity_changed");actualSource=actual;
+    });
     const result=await processLeafletPdf({supabase,bucket:data.storage_bucket,path:data.storage_path,
-      retailer,sourceUrl:data.source_url,bytes,catalogLidl:true,retryIncomplete:resumeIncomplete,fillEmptyPages:!!recovery&&!recovery.append,appendOnly:!!recovery?.append || (!recovery && !resumeIncomplete && retailer!=="lidl" && (data.leaflet_item_candidates?.[0]?.count??0)>0),allowOccupied:!!recovery?.allowOccupied,expectedPageCount:data.page_count,expectedLeafletId:data.id});
+      retailer,sourceUrl:actualSource,bytes,catalogLidl:true,retryIncomplete:resumeIncomplete,fillEmptyPages:!!recovery&&!recovery.append,appendOnly:!!recovery?.append || (!recovery && !resumeIncomplete && retailer!=="lidl" && (data.leaflet_item_candidates?.[0]?.count??0)>0),allowOccupied:!!recovery?.allowOccupied,expectedPageCount:data.page_count,expectedLeafletId:data.id});
     return ({ok:true,id:data.id,pages:result.leaflet.processed_pages,candidates:result.leaflet.candidate_count,status:result.leaflet.processing_status});
   }catch(error){
     const detail=error instanceof Error ? error.message : "";

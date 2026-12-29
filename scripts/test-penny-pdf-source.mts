@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pennyPdfSource, pennyPdfSourceFromTitle } from "../lib/leaflet-review/penny-pdf-source.ts";
+import { pennyPdfSource, pennyPdfSourceFromTitle, pennyDirectPdfSource, pennyPdfBelongsToViewer } from "../lib/leaflet-review/penny-pdf-source.ts";
 const base = "https://files.rewe.co.at/PennyIntLeaflet/CZ/";
 for (const issue of ["27_12_2026_silvestr_qpalym", "07_10_2026_tl2", "07_10_2026_va"]) {
   const date = issue.slice(0, 10);
@@ -23,3 +23,9 @@ assert.equal(pennyPdfSourceFromTitle(future,"<title>02_01_2026</title>"),future+
 assert.throws(()=>pennyPdfSourceFromTitle(future,"<title>03_01_2026</title>"),/Unsupported edition/);
 assert.throws(()=>pennyPdfSourceFromTitle(future,"<title>02_01_2022</title>"),/Unsupported edition/);
 assert.throws(()=>pennyPdfSourceFromTitle(future,"<title>../../evil</title>"),/Unsupported edition/);
+
+const actualPdf=future+"files/assets/common/downloads/02_01_2026.pdf";
+assert.equal(pennyDirectPdfSource(actualPdf),actualPdf);
+assert.equal(pennyPdfBelongsToViewer(future,actualPdf),true);
+assert.equal(pennyPdfBelongsToViewer(base+"02_01_2027_other/",actualPdf),false);
+assert.equal(pennyDirectPdfSource(actualPdf.replace("02_01_2026.pdf","03_01_2026.pdf")),null);
