@@ -10,7 +10,7 @@ const normalized=(w:OcrWord[])=>w.map(v=>v.text.trim()).join(" ").replace(/\s+/g
 const pack=/^(?:[•·]\s*)?(?:balení\s*[,]?\s*)?(\d+(?:[,.]\d+)?)\s*(kg|g|ml|l|ks)\s*$/iu;
 const unitPrefix=/(?:\(\s*)?(?:=\s*)?(100|1)\s*(kg|g|ml|l|ks)\s*(?:=\s*)?(\d{1,5}[,.]\d{2})\s*(?:K\s*č)?\s*\)?$/iu;
 const unitSuffix=/(\d{1,5}[,.]\d{2})\s*K\s*č\s*\/\s*(100|1)\s*(kg|g|ml|l|ks)\s*\)?$/iu;
-const condition=/(?:klub|clubcard|kup[oó]n|kartou|aplikac|při\s+(?:koupi|nákupu)|zdarma|nákup\/den|max\.?|vybrané\s+druhy|různé\s+druhy|(?:pouze|jen)\s+(?:online|s kartou)|outlet|platí\s+(?:od|do)|\d\s*\+\s*\d)/iu;
+const condition=/(?:klub|clubcard|kup[oó]n|kartou|aplikac|při\s+(?:koupi|nákupu)|zdarma|nákup\/den|max\.?|(?:pouze|jen)\s+(?:online|s kartou)|outlet|platí\s+(?:od|do)|\d\s*\+\s*\d)/iu;
 const nonName=/(?:^\s*(?:od|do|cena|akce|super|sleva|nabídka|výhodně|běžná|původní|různé|vybrané|balení|ilustrační foto|za 1|\d+\s*%)\b|\d+[,.]\d{2}|Kč|www\.|\b(?:cena|nabídka|prodejny|nejnižší|dní)\b)/iu;
 function lines(words:OcrWord[],maxH:number):Line[]{
  const rows:OcrWord[][]=[];
@@ -45,7 +45,7 @@ export function findRetailerPrintedBlocks(words:OcrWord[]):PennyPrintedBlock[]{
    if(near.length!==1)break;const l=near[0]!;if(nonName.test(l.text)||condition.test(l.text)||pack.test(l.text)||!/[\p{L}]{3}/u.test(l.text))break;above.unshift(l);y=l.y;}
   if(!above.length)continue;
   const name=above.map(l=>l.text).join(" ").trim();
-  if(name.length<5||name.length>100||!/\p{L}{3,}/u.test(name)||nonName.test(name)||condition.test(name)||/[*\/,]/.test(name))continue;
+  if(name.length<5||name.length>100||!/\p{L}{3,}/u.test(name)||nonName.test(name)||condition.test(name))continue;
   const evidence=[...new Set([...above.flatMap(l=>l.words),...p.words,...u.words,a])],b=box(evidence);
   // Never claim a region spanning another major price or marked condition.
   if(anchors.some(w=>w!==a&&w.x>=b.x-1&&w.x<=b.x+b.width+1&&w.y>=b.y-1&&w.y<=b.y+b.height+1))continue;
