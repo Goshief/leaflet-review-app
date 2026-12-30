@@ -85,3 +85,10 @@
 - **Deploy:** Neproveden.
 - **Produkce:** Neověřena, stávající Node.js pipeline a Supabase kód nedotčeny.
 - **Architektura:** Cloudflare slouží jako reverzní proxy, nikoli OpenNext runtime; Node.js/Vercel zůstává jediným backendem. Nasazení vyžaduje ověřit, že Vercel origin odpovídá z Cloudflare a že neexistuje smyčka přesměrování.
+
+### Cloudflare build/deploy — log 30. 12. 2026 21:23 UTC
+
+- **Ověřeno v dodaném Cloudflare logu:** gateway contract test, regresní testy, Next.js/TypeScript build a `wrangler deploy --dry-run` úspěšné. `npm run cf:build` skončil úspěšně.
+- **Deploy selhal:** Cloudflare deploy command `npx wrangler deploy` automaticky rozpoznal OpenNext projekt a zavolal `opennextjs-cloudflare deploy`, který skončil `Could not find compiled Open Next config`.
+- **Oprava kódu:** Odstraněn nepotřebný `open-next.config.ts`, aby Wrangler používal `wrangler.jsonc` s gateway workerem; doplněn regresní test, že OpenNext config není přítomen.
+- **Nový deploy:** Dosud neověřen; vyžaduje nový běh Cloudflare Pages/Workers pipeline. Produkce netestována.
