@@ -3,6 +3,9 @@ import type { OcrWord } from "../ocr/types.ts";
 /** Extraction-only Kaufland helpers. No approval or publishing decisions. */
 const CODE = /\bS\d+-CZ-KW\d+-LFT-\d+_TS-\d{4}-\d{2}\b/giu;
 const INVALID = /^(?:KUPTE\s+PŘEPRAVKU|AKCE|POUZE|RŮZNÉ\s+DRUHY(?:\s+(?:AKCE|POUZE))?)$/iu;
+// Dates and offer headers are not product names. Keep this anchored so real
+// product titles containing a date are not silently discarded.
+const DATE_HEADING = /^(?:(?:NABÍDKA\s+PLATÍ\s*:\s*)?OD\s+(?:(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU|SOBOTY|NEDĚLE)\s+)?\d{1,2}\.\s*\d{1,2}\.?\s*(?:20\d{2})?\s*(?:DO|[-–—])\s*\d{1,2}\.\s*\d{1,2}\.?\s*(?:20\d{2})?|NABÍDKA\s+PLATÍ\s*:?|OD\s+PONDĚLÍ\s+\d{1,2}\.\s*\d{1,2}\.?)$/iu;
 const XTRA = /\b(?:KAUFLAND\s+CARD\s+)?XTRA\b/iu;
 const LIMIT = /(?:^|[^\p{L}\p{N}])(?:MAX\.?|MAXIMÁLNĚ|MAXIMALNE|LIMIT)\s*(\d+)\s*(?:KS|KUSŮ|KUSU|BALENÍ|BALENI|KG|L)(?![\p{L}\p{N}])/iu;
 const SECONDARY = /\b(?:BĚŽNÁ\s+CENA|PŮVODNÍ\s+CENA|CENA\s+ZA|1\s*KG|100\s*G|1\s*L|100\s*ML)\b/iu;
@@ -14,7 +17,7 @@ const money = (s: string) => {
 };
 export function sanitizeKauflandName(raw: string | null): string | null {
   const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
-  return cleaned && !INVALID.test(cleaned) ? cleaned : null;
+  return cleaned && !INVALID.test(cleaned) && !DATE_HEADING.test(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
   const raw = sourceText ?? "";
