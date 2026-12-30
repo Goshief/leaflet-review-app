@@ -108,7 +108,7 @@ const page1Rows=extractLeafletCandidates(page1Words,{...meta,pageNo:1});
 assert.equal(page1Rows.length,5,"page 1 must retain five distinct anchors");
 assert.deepEqual(page1Rows.map(r=>r.price_sale).sort((a,b)=>a!-b!),
  [9.9,24.9,39.9,79.9,99.9],"no foreign price or merged price");
-assert.ok(page1Rows.every(r=>r.status==="quarantine"&&r.confidence===0.1));
+assert.ok(page1Rows.every(r=>r.status==="unreviewed"&&r.confidence===0.64),"supported Kaufland candidates should be reviewable, not blanket quarantined");
 for(const item of page1Layout) {
  const row=page1Rows.find(r=>r.price_sale===Number(item.price.replace(",",".")));
  assert.ok(row,"missing "+item.label);
@@ -132,7 +132,7 @@ assert.equal(kauflandV51PairScore(null,{x:120,y:35,width:55,height:25}),null);
 const distant=extractLeafletCandidates([
  word("Bageta",10,70,50,12),word("99,90",480,35,55,26)
 ],meta);
-assert.ok(distant.every(r=>r.product_name===null),"distant price must not claim Bageta");
+assert.ok(distant.every(r=>r.product_name===null&&r.status==="quarantine"&&r.confidence===0.1),"distant price must remain quarantined");
 // Global one-to-one name evidence: distinct printed offers must retain distinct names.
 assert.equal(page1Rows.filter(r=>r.product_name!==null).length,5);
 assert.equal(new Set(page1Rows.map(r=>r.product_name)).size,5);
