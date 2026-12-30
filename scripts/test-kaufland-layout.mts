@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import {kauflandProductDescriptors} from "../lib/leaflet-review/kaufland-extraction-adapter.ts";
+assert.deepEqual(kauflandProductDescriptors("Hovězí zadní | PULTOVÝ PRODEJ PULTOVÝ PRODEJ"),["PULTOVÝ PRODEJ"]);
+assert.deepEqual(kauflandProductDescriptors("X XXL XL | Jablka"),["XXL / XL"]);
+assert.deepEqual(kauflandProductDescriptors("Jablka červená"),[]);
 import {extractLeafletCandidates,cleanKauflandTextRuns,kauflandNameIsAmbiguous} from "../lib/leaflet-review/extractor.ts";
 const word=(text:string,x:number,y:number,w:number,h:number)=>({text,x,y,w,h});
 const meta={pageNo:2,validFrom:"2026-12-21",validTo:"2026-12-27",retailer:"kaufland"};
