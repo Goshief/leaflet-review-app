@@ -28,6 +28,7 @@ export default {
       method: request.method,
       headers,
       body: request.body,
+      duplex: "half",
       redirect: "manual",
     }));
     return response;
