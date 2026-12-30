@@ -200,6 +200,46 @@ export async function POST(req: NextRequest) {
   try { body = await req.json(); }
   catch { return NextResponse.json({ ok: false, error: "Očekávám JSON body." }, { status: 400 }); }
 
+  if (body.action === "kaufland_batch_reread") {
+    const ids: unknown = body.ids;
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 3 ||
+        ids.some((id: unknown) => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) ||
+        new Set(ids).size !== ids.length)
+      return NextResponse.json({ok:false,error:"Provide 1–3 distinct candidate UUIDs."},{status:400});
+    if (typeof body.leaflet_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.leaflet_id))
+      return NextResponse.json({ok:false,error:"leaflet_id required"},{status:400});
+    const {data:doc,error:docError}=await s.from("leaflet_documents").select("*")
+      .eq("id",body.leaflet_id).eq("retailer_id","kaufland").single();
+    if(docError||!doc||!doc.source_url)
+      return NextResponse.json({ok:false,error:"Kaufland PDF document not found"},{status:404});
+    const results: Array<{id:string;result:string;reason?:string}>=[];
+    for(const id of ids as string[]){
+      const {data:item,error:lookupError}=await s.from("leaflet_item_candidates").select("*")
+        .eq("id",id).eq("leaflet_id",doc.id).single();
+      if(lookupError||!item){results.push({id,result:"skipped",reason:"not_found"});continue;}
+      if(item.status!=="quarantine" || item.approved_offer_id ||
+         Boolean(item.field_evidence?.manual_edit)){
+        results.push({id,result:"skipped",reason:"protected_or_not_quarantined"});continue;
+      }
+      try {
+        const updated=await rereadSingleCandidate(s,item,doc);
+        const {error:auditError}=await s.from("leaflet_item_review_audit").insert({
+          candidate_id:id,action:"reread",previous_payload:item,next_payload:updated,
+          note:"Guarded Kaufland batch reread; original ID retained, approved/rejected/manual rows excluded."
+        });
+        if(auditError)throw new Error("audit_failed: "+auditError.message);
+        results.push({id,result:"updated"});
+      }catch(error){
+        results.push({id,result:"failed",reason:error instanceof Error?error.message:String(error)});
+      }
+    }
+    await recount(s,doc.id);
+    return NextResponse.json({ok:true,leaflet_id:doc.id,results,
+      updated:results.filter(x=>x.result==="updated").length,
+      failed:results.filter(x=>x.result==="failed").length,
+      skipped:results.filter(x=>x.result==="skipped").length});
+  }
+
   const id = String(body.id || "");
   const action = String(body.action || "");
   if (!id || !action) return NextResponse.json({ ok: false, error: "Chybí id nebo action." }, { status: 400 });
