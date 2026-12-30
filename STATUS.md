@@ -68,3 +68,11 @@
 
 - Podrobná pravidla, bezpečnostní omezení a mapa repozitářů jsou v **`AGENTS.md`**.
 - Kompletní seznam plánovaných úkolů je v **`TODO.md`**.
+
+## Cloudflare/OpenNext build — 30. 12. 2026
+
+- **Kód:** PR #58, commit `8a4d8a9`: `next.config.ts` nyní zahrnuje `pg-cloudflare/dist/**` a `pg-cloudflare/esm/**` do `outputFileTracingIncludes` pro všechny trasy. Připojení k Supabase (`lib/db/pg.ts`) se neměnilo.
+- **Testy:** Změna zatím nemá ověřený nový `npm run cf:build`; předchozí Cloudflare build selhal na `sharp`, `pg-cloudflare` a nativním `@napi-rs/canvas`.
+- **Deploy:** Žádný nový deploy neproveden.
+- **Produkce:** Funkčnost po změně neověřena; stávající produkční systém záměrně nedotčen.
+- **Zbývá:** Sharp alias, nativní canvas a ověření kompletního buildu a Node.js importních tras.
