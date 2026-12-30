@@ -68,3 +68,27 @@
 
 - Podrobná pravidla, bezpečnostní omezení a mapa repozitářů jsou v **`AGENTS.md`**.
 - Kompletní seznam plánovaných úkolů je v **`TODO.md`**.
+
+## Cloudflare/OpenNext build — 30. 12. 2026
+
+- **Kód:** PR #58, commit `8a4d8a9`: `next.config.ts` nyní zahrnuje `pg-cloudflare/dist/**` a `pg-cloudflare/esm/**` do `outputFileTracingIncludes` pro všechny trasy. Připojení k Supabase (`lib/db/pg.ts`) se neměnilo.
+- **Testy:** Změna zatím nemá ověřený nový `npm run cf:build`; předchozí Cloudflare build selhal na `sharp`, `pg-cloudflare` a nativním `@napi-rs/canvas`.
+- **Deploy:** Žádný nový deploy neproveden.
+- **Produkce:** Funkčnost po změně neověřena; stávající produkční systém záměrně nedotčen.
+- **Zbývá:** Sharp alias, nativní canvas a ověření kompletního buildu a Node.js importních tras.
+
+### Cloudflare edge gateway — 30. 12. 2026 (PR #58)
+
+- **Kód:** `cloudflare/node-gateway.mjs` předává veškeré požadavky na existující Vercel Node.js backend; Cloudflare Worker nebalí Sharp, Canvas, PDFium ani `pg`. `wrangler.jsonc` míří na gateway, `cf:build` používá gateway contract test, Next build a `wrangler deploy --dry-run`. `preview`/`deploy` používají Wrangler.
+- **Bezpečnost:** Backend origin je pevně zadaný, přeposílají se původní cookies/autorizace/tělo, odstraňují se podvržené forwarding hlavičky, přesměrování se na edge automaticky nenásledují. Zkontrolovat Vercel auth/cookies a ochranu backendu před nasazením.
+- **Testy:** Přidán `scripts/test-cloudflare-node-gateway.mjs`; jeho spuštění a celý nový `npm run cf:build` zatím nejsou ověřeny v CI.
+- **Deploy:** Neproveden.
+- **Produkce:** Neověřena, stávající Node.js pipeline a Supabase kód nedotčeny.
+- **Architektura:** Cloudflare slouží jako reverzní proxy, nikoli OpenNext runtime; Node.js/Vercel zůstává jediným backendem. Nasazení vyžaduje ověřit, že Vercel origin odpovídá z Cloudflare a že neexistuje smyčka přesměrování.
+
+### Cloudflare build/deploy — log 30. 12. 2026 21:23 UTC
+
+- **Ověřeno v dodaném Cloudflare logu:** gateway contract test, regresní testy, Next.js/TypeScript build a `wrangler deploy --dry-run` úspěšné. `npm run cf:build` skončil úspěšně.
+- **Deploy selhal:** Cloudflare deploy command `npx wrangler deploy` automaticky rozpoznal OpenNext projekt a zavolal `opennextjs-cloudflare deploy`, který skončil `Could not find compiled Open Next config`.
+- **Oprava kódu:** Odstraněn nepotřebný `open-next.config.ts`, aby Wrangler používal `wrangler.jsonc` s gateway workerem; doplněn regresní test, že OpenNext config není přítomen.
+- **Nový deploy:** Dosud neověřen; vyžaduje nový běh Cloudflare Pages/Workers pipeline. Produkce netestována.

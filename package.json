@@ -6,8 +6,8 @@
     "dev": "next dev -p 3001",
     "catalog:excel": "node --experimental-strip-types scripts/export-catalog-excel.mts",
     "build": "node --experimental-strip-types scripts/test-penny-printed-pair.mts && node --experimental-strip-types scripts/test-penny-pdf-source.mts && node scripts/check-reader.mjs && node --experimental-strip-types scripts/test-lidl-validity.mts && node --experimental-strip-types scripts/test-price-parts.mts && node --experimental-strip-types scripts/test-kaufland-layout.mts && node --experimental-strip-types scripts/test-recovery-evidence.mts && node --experimental-strip-types scripts/test-globus-official.mts && node --experimental-strip-types scripts/test-approval-policy.mts && node --experimental-strip-types scripts/check-globus-preview.mjs && next build",
-    "preview": "npm run cf:build && opennextjs-cloudflare preview",
-    "deploy": "npm run cf:build && opennextjs-cloudflare deploy",
+    "preview": "wrangler dev",
+    "deploy": "npm run cf:build && wrangler deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "start": "next start",
     "lint": "eslint",
@@ -63,7 +63,7 @@
     "test:leaflet-processing-queue": "node --experimental-strip-types scripts/test-leaflet-processing-queue.mts",
     "probe:penny": "node --experimental-strip-types scripts/probe-penny-layout.mts",
     "audit:catalog": "node --experimental-strip-types scripts/verify-current-catalogs.mts",
-    "cf:build": "npm run build && opennextjs-cloudflare build"
+    "cf:build": "node scripts/test-cloudflare-node-gateway.mjs && npm run build && wrangler deploy --dry-run --outdir .cloudflare-check"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.8",
