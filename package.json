@@ -63,7 +63,7 @@
     "test:leaflet-processing-queue": "node --experimental-strip-types scripts/test-leaflet-processing-queue.mts",
     "probe:penny": "node --experimental-strip-types scripts/probe-penny-layout.mts",
     "audit:catalog": "node --experimental-strip-types scripts/verify-current-catalogs.mts",
-    "cf:build": "npm run build && wrangler deploy --dry-run --outdir .cloudflare-check"
+    "cf:build": "node scripts/test-cloudflare-node-gateway.mjs && npm run build && wrangler deploy --dry-run --outdir .cloudflare-check"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.8",
