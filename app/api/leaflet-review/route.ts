@@ -191,7 +191,11 @@ async function rereadSingleCandidate(s: any, item: any, docRow: any) {
 }
 
 export async function POST(req: NextRequest) {
-  const unauthorized = await auth();
+  // Cron credentials are accepted only for the guarded Kaufland batch action.
+  // Never grant CRON_SECRET access to edit, approve, reject or other actions.
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const cronAuthorized = Boolean(cronSecret && req.headers.get("authorization") === "Bearer " + cronSecret);
+  const unauthorized = cronAuthorized ? null : await auth();
   if (unauthorized) return unauthorized;
   const s = getSupabaseAdmin();
   if (!s) return NextResponse.json({ ok: false, error: "Supabase admin není nakonfigurovaný." }, { status: 503 });
@@ -199,6 +203,8 @@ export async function POST(req: NextRequest) {
   let body: any;
   try { body = await req.json(); }
   catch { return NextResponse.json({ ok: false, error: "Očekávám JSON body." }, { status: 400 }); }
+  if (cronAuthorized && body.action !== "kaufland_batch_reread")
+    return NextResponse.json({ok:false,error:"Cron credentials are restricted to Kaufland batch reread."},{status:403});
 
   if (body.action === "kaufland_batch_reread") {
     const ids: unknown = body.ids;
@@ -217,7 +223,7 @@ export async function POST(req: NextRequest) {
       const {data:item,error:lookupError}=await s.from("leaflet_item_candidates").select("*")
         .eq("id",id).eq("leaflet_id",doc.id).single();
       if(lookupError||!item){results.push({id,result:"skipped",reason:"not_found"});continue;}
-      if(item.status!=="quarantine" || item.approved_offer_id ||
+      if(item.status!=="quarantine" || Number(item.reread_count||0)!==0 || item.approved_offer_id ||
          Boolean(item.field_evidence?.manual_edit)){
         results.push({id,result:"skipped",reason:"protected_or_not_quarantined"});continue;
       }
