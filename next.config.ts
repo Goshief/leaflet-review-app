@@ -48,7 +48,9 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   outputFileTracingRoot: path.resolve(__dirname),
-  serverExternalPackages: ["@hyzyla/pdfium", "tesseract.js", "pdfjs-dist", "pg", "@napi-rs/canvas"],
+  // Keep Sharp external like the other Node-only image/PDF dependencies.
+  // This avoids Turbopack embedding its native bindings into route chunks.
+  serverExternalPackages: ["@hyzyla/pdfium", "tesseract.js", "pdfjs-dist", "pg", "@napi-rs/canvas", "sharp"],
   // pdfjs-dist and tesseract.js load worker/runtime files dynamically on Node.
   // Vercel tracing cannot discover those relative runtime requires reliably,
   // so include them explicitly in every serverless OCR route that uses them.
