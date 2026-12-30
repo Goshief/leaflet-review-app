@@ -4,7 +4,7 @@ import type { OcrWord } from "../ocr/types.ts";
 const CODE = /\bS\d+-CZ-KW\d+-LFT-\d+_TS-\d{4}-\d{2}\b/giu;
 const INVALID = /^(?:KUPTE\s+PŘEPRAVKU|AKCE|POUZE|RŮZNÉ\s+DRUHY(?:\s+(?:AKCE|POUZE))?)$/iu;
 // Standalone offer-validity headings are not product identities.
-const DATE_HEADING = /^(?:(?:NABÍDKA\\s+PLATÍ\\s*:\\s*)?OD\\s+(?:(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU|SOBOTY|NEDĚLE)\\s+)?\\d{1,2}\\.\\s*\\d{1,2}\\.?\\s*(?:20\\d{2})?\\s*(?:DO|[-–—])\\s*\\d{1,2}\\.\\s*\\d{1,2}\\.?\\s*(?:20\\d{2})?|NABÍDKA\\s+PLATÍ\\s*:?|OD\\s+PONDĚLÍ\\s+\\d{1,2}\\.\\s*\\d{1,2}\\.?)$/iu;
+const DATE_HEADING = /^(?:(?:NABÍDKA\s+PLATÍ\s*:\s*)?OD\s+(?:(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU|SOBOTY|NEDĚLE)\s+)?\d{1,2}\.\s*\d{1,2}\.?\s*(?:20\d{2})?\s*(?:DO|[-–—])\s*\d{1,2}\.\s*\d{1,2}\.?\s*(?:20\d{2})?|NABÍDKA\s+PLATÍ\s*:?|OD\s+PONDĚLÍ\s+\d{1,2}\.\s*\d{1,2}\.?)$/iu;
 const XTRA = /\b(?:KAUFLAND\s+CARD\s+)?XTRA\b/iu;
 const LIMIT = /(?:^|[^\p{L}\p{N}])(?:MAX\.?|MAXIMÁLNĚ|MAXIMALNE|LIMIT)\s*(\d+)\s*(?:KS|KUSŮ|KUSU|BALENÍ|BALENI|KG|L)(?![\p{L}\p{N}])/iu;
 const SECONDARY = /\b(?:BĚŽNÁ\s+CENA|PŮVODNÍ\s+CENA|CENA\s+ZA|1\s*KG|100\s*G|1\s*L|100\s*ML)\b/iu;
