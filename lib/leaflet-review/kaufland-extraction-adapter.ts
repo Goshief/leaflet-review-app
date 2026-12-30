@@ -12,9 +12,13 @@ const money = (s: string) => {
   const n = Number(m[1]) + Number(m[2] ?? "0") / 100;
   return n > 0 && n < 10000 ? n : null;
 };
+/** V51 marketing-copy rejection, limited to Kaufland extraction names. */
+const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)\b/iu;
+const V51_FRAGMENT = /^(?:A\s+ZELENINOU|BEZ\s+LEPKU|OBSAH\s+MASA(?:\s+\d+\s*%)?|SAMOOBSLUŽNÝ|XXL(?:\s+XXL)?|PULTOVÝ\s+PRODEJ)$/iu;
+const V51_DATE = /^(?:NABÍDKA\s+PLATÍ\s*:\s*)?(?:OD\s+)?\d{1,2}\.\s*\d{1,2}\.\s*(?:20\d{2})?\s*(?:DO|[-–])\s*\d{1,2}\.\s*\d{1,2}\.\s*20\d{2}$/iu;
 export function sanitizeKauflandName(raw: string | null): string | null {
   const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
-  return cleaned && !INVALID.test(cleaned) ? cleaned : null;
+  return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
   const raw = sourceText ?? "";
