@@ -114,4 +114,11 @@ for(const item of page1Layout) {
 const page1Xtra=kauflandPromoEvidence("XTRA MAX. 5 KUSŮ");
 assert.equal(page1Xtra.purchaseLimit,5);
 assert.equal(page1Xtra.rawLimitText,"MAX. 5 KUSŮ");
+// V51 regression: reject source-derived marketing copy and broken product fragments.
+for (const name of [
+ "a zeleninou", "NABÍDKA PLATÍ: OD 29. 12. 2026 DO 5. 1. 2027",
+ "KUPTE PŘEPRAVKU", "ROZŠÍŘENÁ NABÍDKA", "OBSAH MASA",
+ "OD PONDĚLÍ 29. 12.", "BEZ LEPKU", "PULTOVÝ PRODEJ"
+]) assert.equal(sanitizeKauflandName(name),null,"V51 noise: "+name);
+assert.equal(sanitizeKauflandName("Bageta ze zmrazeného polotovaru"),"Bageta ze zmrazeného polotovaru");
 console.log("Kaufland regression checks passed");
