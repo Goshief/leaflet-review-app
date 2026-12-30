@@ -13,9 +13,17 @@ const money = (s: string) => {
   return n > 0 && n < 10000 ? n : null;
 };
 /** V51 marketing-copy rejection, limited to Kaufland extraction names. */
-const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)\b/iu;
+const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)(?=\s|$|[.,:;!?])/iu;
 const V51_FRAGMENT = /^(?:A\s+ZELENINOU|BEZ\s+LEPKU|OBSAH\s+MASA(?:\s+\d+\s*%)?|SAMOOBSLUŽNÝ|XXL(?:\s+XXL)?|PULTOVÝ\s+PRODEJ)$/iu;
 const V51_DATE = /^(?:NABÍDKA\s+PLATÍ\s*:\s*)?(?:OD\s+)?\d{1,2}\.\s*\d{1,2}\.\s*(?:20\d{2})?\s*(?:DO|[-–])\s*\d{1,2}\.\s*\d{1,2}\.\s*20\d{2}$/iu;
+/** Product descriptors are separate evidence, never standalone product names. */
+export function kauflandProductDescriptors(raw: string | null): string[] {
+  const s = (raw ?? "").normalize("NFC").toUpperCase();
+  const result: string[] = [];
+  if (/\bPULTOVÝ\s+PRODEJ\b/u.test(s)) result.push("PULTOVÝ PRODEJ");
+  if (/(?:^|[^\p{L}])(?:X\s+)?XXL(?:\s+XL)?(?=$|[^\p{L}])/u.test(s)) result.push("XXL / XL");
+  return result;
+}
 export function sanitizeKauflandName(raw: string | null): string | null {
   const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
   return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
@@ -25,6 +33,27 @@ export function kauflandPromoEvidence(sourceText: string | null) {
   const limit = raw.match(LIMIT);
   return { xtraMarkerPresent: XTRA.test(raw), purchaseLimit: limit ? Number(limit[1]) : null,
     rawLimitText: limit ? limit[0].trim() : null, rawSourceText: raw };
+}
+/** V51 geometry: penalize prices above/left of the product and across columns.
+ * Returns null if the product-to-price evidence is too distant to trust.
+ * Coordinates are PDF/OCR page-space; this never approves an offer. */
+export function kauflandV51PairScore(
+  product: {x:number;y:number;width:number;height:number}|null,
+  price: {x:number;y:number;width:number;height:number}|null
+): number|null {
+  if (!product || !price || product.width<=0 || product.height<=0 || price.width<=0 || price.height<=0) return null;
+  const px1=product.x+product.width, py1=product.y+product.height;
+  const ax1=price.x+price.width, ay1=price.y+price.height;
+  const dx=Math.max(product.x-ax1,price.x-px1,0);
+  const dy=Math.max(product.y-ay1,price.y-py1,0);
+  let score=Math.hypot(dx,dy);
+  if (ay1<product.y-3) score+=45;
+  if (ax1<product.x-3) score+=45;
+  if (price.y<product.y && price.x<px1) score+=55;
+  if (price.y>py1+145) score+=75;
+  if (price.y<py1-25) score+=55;
+  if (Math.abs((price.x+ax1-product.x-px1)/2)>125) score+=75;
+  return score<115?score:null;
 }
 export type KauflandAnchorProposal = {
   raw: string; value: number; sourceWords: OcrWord[];

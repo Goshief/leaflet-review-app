@@ -92,3 +92,9 @@
 - **Deploy selhal:** Cloudflare deploy command `npx wrangler deploy` automaticky rozpoznal OpenNext projekt a zavolal `opennextjs-cloudflare deploy`, který skončil `Could not find compiled Open Next config`.
 - **Oprava kódu:** Odstraněn nepotřebný `open-next.config.ts`, aby Wrangler používal `wrangler.jsonc` s gateway workerem; doplněn regresní test, že OpenNext config není přítomen.
 - **Nový deploy:** Dosud neověřen; vyžaduje nový běh Cloudflare Pages/Workers pipeline. Produkce netestována.
+
+## Kaufland V51 — 30. 12. 2026
+
+- PR #60: sloučeno do `main` (filtry chybných názvů).
+- PR #61: **návrh, ne produkce** — geometrické bodování názvu vůči cenovce a syntetické regresní testy; CI a srovnání se skutečným PDF zatím neověřeny.
+- V51 globální přiřazení 1:1, druhý průchod cen a kompletní produkční nasazení zůstávají nedokončené. Lidl a schvalovací politika beze změny.
