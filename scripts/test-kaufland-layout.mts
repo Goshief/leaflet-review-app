@@ -129,4 +129,7 @@ const distant=extractLeafletCandidates([
  word("Bageta",10,70,50,12),word("99,90",480,35,55,26)
 ],meta);
 assert.ok(distant.every(r=>r.product_name===null),"distant price must not claim Bageta");
+// Global one-to-one name evidence: distinct printed offers must retain distinct names.
+assert.equal(page1Rows.filter(r=>r.product_name!==null).length,5);
+assert.equal(new Set(page1Rows.map(r=>r.product_name)).size,5);
 console.log("Kaufland regression checks passed");
