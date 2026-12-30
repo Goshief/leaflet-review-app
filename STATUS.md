@@ -76,3 +76,12 @@
 - **Deploy:** Žádný nový deploy neproveden.
 - **Produkce:** Funkčnost po změně neověřena; stávající produkční systém záměrně nedotčen.
 - **Zbývá:** Sharp alias, nativní canvas a ověření kompletního buildu a Node.js importních tras.
+
+### Cloudflare edge gateway — 30. 12. 2026 (PR #58)
+
+- **Kód:** `cloudflare/node-gateway.mjs` předává veškeré požadavky na existující Vercel Node.js backend; Cloudflare Worker nebalí Sharp, Canvas, PDFium ani `pg`. `wrangler.jsonc` míří na gateway, `cf:build` používá gateway contract test, Next build a `wrangler deploy --dry-run`. `preview`/`deploy` používají Wrangler.
+- **Bezpečnost:** Backend origin je pevně zadaný, přeposílají se původní cookies/autorizace/tělo, odstraňují se podvržené forwarding hlavičky, přesměrování se na edge automaticky nenásledují. Zkontrolovat Vercel auth/cookies a ochranu backendu před nasazením.
+- **Testy:** Přidán `scripts/test-cloudflare-node-gateway.mjs`; jeho spuštění a celý nový `npm run cf:build` zatím nejsou ověřeny v CI.
+- **Deploy:** Neproveden.
+- **Produkce:** Neověřena, stávající Node.js pipeline a Supabase kód nedotčeny.
+- **Architektura:** Cloudflare slouží jako reverzní proxy, nikoli OpenNext runtime; Node.js/Vercel zůstává jediným backendem. Nasazení vyžaduje ověřit, že Vercel origin odpovídá z Cloudflare a že neexistuje smyčka přesměrování.
