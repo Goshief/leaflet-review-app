@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const gateway = await import("../cloudflare/node-gateway.mjs");
 const originalFetch = globalThis.fetch;
@@ -33,6 +33,7 @@ try {
   const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.ok(config.includes("cloudflare/node-gateway.mjs"));
   assert.ok(!config.includes(".open-next/worker.js"));
+  assert.equal(existsSync(new URL("../open-next.config.ts", import.meta.url)), false, "OpenNext config must not hijack Wrangler deploy");
   console.log("Cloudflare Node gateway contract checks passed");
 } finally {
   globalThis.fetch = originalFetch;
