@@ -16,6 +16,14 @@ const money = (s: string) => {
 const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)(?=\s|$|[.,:;!?])/iu;
 const V51_FRAGMENT = /^(?:A\s+ZELENINOU|BEZ\s+LEPKU|OBSAH\s+MASA(?:\s+\d+\s*%)?|SAMOOBSLUŽNÝ|XXL(?:\s+XXL)?|PULTOVÝ\s+PRODEJ)$/iu;
 const V51_DATE = /^(?:NABÍDKA\s+PLATÍ\s*:\s*)?(?:OD\s+)?\d{1,2}\.\s*\d{1,2}\.\s*(?:20\d{2})?\s*(?:DO|[-–])\s*\d{1,2}\.\s*\d{1,2}\.\s*20\d{2}$/iu;
+/** Product descriptors are separate evidence, never standalone product names. */
+export function kauflandProductDescriptors(raw: string | null): string[] {
+  const s = (raw ?? "").normalize("NFC").toUpperCase();
+  const result: string[] = [];
+  if (/\bPULTOVÝ\s+PRODEJ\b/u.test(s)) result.push("PULTOVÝ PRODEJ");
+  if (/(?:^|[^\p{L}])(?:X\s+)?XXL(?:\s+XL)?(?=$|[^\p{L}])/u.test(s)) result.push("XXL / XL");
+  return result;
+}
 export function sanitizeKauflandName(raw: string | null): string | null {
   const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
   return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
