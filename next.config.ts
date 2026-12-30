@@ -55,6 +55,12 @@ const nextConfig: NextConfig = {
   // Vercel tracing cannot discover those relative runtime requires reliably,
   // so include them explicitly in every serverless OCR route that uses them.
   outputFileTracingIncludes: {
+    // pg-cloudflare exposes a workerd-specific entry that Next file tracing misses.
+    // Include both exports so OpenNext can bundle pg without changing Supabase TLS or Pool.
+    "**/*": [
+      "./node_modules/pg-cloudflare/dist/**",
+      "./node_modules/pg-cloudflare/esm/**",
+    ],
     "/api/cron/lidl-pages": ["./node_modules/@hyzyla/pdfium/**/*"],
     "/api/cron/review-lidl": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs","./node_modules/pdfjs-dist/legacy/build/pdf.mjs"],
     "/api/cron/verify-printed-catalog/*": [
