@@ -13,7 +13,7 @@ const money = (s: string) => {
   return n > 0 && n < 10000 ? n : null;
 };
 /** V51 marketing-copy rejection, limited to Kaufland extraction names. */
-const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)\b/iu;
+const V51_NOISE = /\b(?:NABÍDKA\s+PLATÍ|OD\s+(?:PONDĚLÍ|ÚTERÝ|STŘEDY|ČTVRTKA|PÁTKU)|ROZŠÍŘENÁ\s+NABÍDKA|KUPTE\s+(?:BALENÍ|PŘEPRAVKU)|LZE\s+LIBOVOLNĚ\s+KOMBINOVAT|PLATNOST\s+LETÁKU|DĚKUJEME\s+ZA\s+NÁKUP|SUPERKAUF|MULTIKAUF)(?=\s|$|[.,:;!?])/iu;
 const V51_FRAGMENT = /^(?:A\s+ZELENINOU|BEZ\s+LEPKU|OBSAH\s+MASA(?:\s+\d+\s*%)?|SAMOOBSLUŽNÝ|XXL(?:\s+XXL)?|PULTOVÝ\s+PRODEJ)$/iu;
 const V51_DATE = /^(?:NABÍDKA\s+PLATÍ\s*:\s*)?(?:OD\s+)?\d{1,2}\.\s*\d{1,2}\.\s*(?:20\d{2})?\s*(?:DO|[-–])\s*\d{1,2}\.\s*\d{1,2}\.\s*20\d{2}$/iu;
 export function sanitizeKauflandName(raw: string | null): string | null {
