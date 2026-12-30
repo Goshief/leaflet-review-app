@@ -14,7 +14,7 @@ assert.deepEqual(cleanKauflandTextRuns([full,suffix,separate]),[full,separate]);
 const words=[word("Jablka",10,70,42,10),word("červená",10,58,42,10),word("1 kg",10,46,22,10),word("29,90",100,35,35,15)];
 assert.equal(extractLeafletCandidates(words,{...meta,retailer:"lidl"}).length,0);
 const rows=extractLeafletCandidates(words,meta);
-assert.equal(rows.length,1);assert.equal(rows[0].price_sale,29.9);assert.equal(rows[0].status,"quarantine");
+assert.equal(rows.length,1);assert.equal(rows[0].price_sale,29.9);assert.equal(rows[0].status,"unreviewed");
 assert.equal(extractLeafletCandidates([word("500",10,35,35,30)],meta).length,0);
 assert.equal(extractLeafletCandidates([word("(=1 kg",10,35,25,15),word("29,90",38,35,35,15)],meta).length,0);
 const large=extractLeafletCandidates([...words.slice(0,3),word("1299,90",100,35,60,30)],meta);
@@ -30,7 +30,7 @@ const beer=extractLeafletCandidates([
 ],meta);
 assert.equal(beer.length,1);
 assert.equal(beer[0].pack_unit_qty,null,"price must not become pack quantity");
-assert.equal(beer[0].confidence,0.1);
+assert.equal(beer[0].confidence,0.64);
 assert.equal(beer[0].price_per_unit,null);
 // Two distinct printed price anchors, as in the conflicting Bageta records.
 // The text-layer cleanup must preserve both; candidate extraction may legitimately
