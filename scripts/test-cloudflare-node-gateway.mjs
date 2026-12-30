@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
-const gateway = await import(pathToFileURL(new URL("../cloudflare/node-gateway.mjs", import.meta.url).pathname).href);
+const gateway = await import("../cloudflare/node-gateway.mjs");
 const originalFetch = globalThis.fetch;
 const calls = [];
 globalThis.fetch = async (request) => {
@@ -32,8 +31,8 @@ try {
   assert.equal(calls[0].redirect, "manual");
   assert.equal(await calls[0].text(), "payload");
   const config = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(config, /cloudflare\\/node-gateway\\.mjs/);
-  assert.doesNotMatch(config, /\\.open-next\\/worker\\.js/);
+  assert.ok(config.includes("cloudflare/node-gateway.mjs"));
+  assert.ok(!config.includes(".open-next/worker.js"));
   console.log("Cloudflare Node gateway contract checks passed");
 } finally {
   globalThis.fetch = originalFetch;
