@@ -43,7 +43,7 @@ assert.ok(retained.includes(bagetaConflictingPrice),"distinct conflicting price 
 assert.equal(retained.filter(w=>/^(?:9|39),90$/.test(w.text)).length,2);
 
 
-import { sanitizeKauflandName, kauflandPromoEvidence, proposeKauflandPriceAnchors } from "../lib/leaflet-review/kaufland-extraction-adapter.ts";
+import { sanitizeKauflandName, kauflandPromoEvidence, proposeKauflandPriceAnchors, kauflandV51PairScore } from "../lib/leaflet-review/kaufland-extraction-adapter.ts";
 const tech="S1-CZ-KW53-LFT-01_TS-2000-12";
 assert.equal(sanitizeKauflandName(tech),null);
 assert.equal(sanitizeKauflandName("Bageta "+tech),"Bageta");
@@ -121,4 +121,12 @@ for (const name of [
  "OD PONDĚLÍ 29. 12.", "BEZ LEPKU", "PULTOVÝ PRODEJ"
 ]) assert.equal(sanitizeKauflandName(name),null,"V51 noise: "+name);
 assert.equal(sanitizeKauflandName("Bageta ze zmrazeného polotovaru"),"Bageta ze zmrazeného polotovaru");
+// V51 spatial evidence: close printed price allowed; distant/wrong-column price rejected.
+assert.notEqual(kauflandV51PairScore({x:10,y:55,width:80,height:15},{x:120,y:35,width:55,height:25}),null);
+assert.equal(kauflandV51PairScore({x:10,y:55,width:80,height:15},{x:480,y:35,width:55,height:25}),null);
+assert.equal(kauflandV51PairScore(null,{x:120,y:35,width:55,height:25}),null);
+const distant=extractLeafletCandidates([
+ word("Bageta",10,70,50,12),word("99,90",480,35,55,26)
+],meta);
+assert.ok(distant.every(r=>r.product_name===null),"distant price must not claim Bageta");
 console.log("Kaufland regression checks passed");
