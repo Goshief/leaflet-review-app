@@ -61,6 +61,8 @@ export function mergeRereadKeepingManualEdits<T extends Record<string, unknown>>
     ...chosenEvidence,
     manual_edit: existingEvidence.manual_edit,
   };
-  (next as Record<string, unknown>).status = "unreviewed";
+  // Never promote a quarantined extraction merely because a human edited a field.
+  // The new extractor must independently establish reviewable evidence.
+  (next as Record<string, unknown>).status = chosen.status === "quarantine" ? "quarantine" : "unreviewed";
   return next;
 }
