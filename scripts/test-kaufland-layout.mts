@@ -137,3 +137,12 @@ assert.ok(distant.every(r=>r.product_name===null&&r.status==="quarantine"&&r.con
 assert.equal(page1Rows.filter(r=>r.product_name!==null).length,5);
 assert.equal(new Set(page1Rows.map(r=>r.product_name)).size,5);
 console.log("Kaufland regression checks passed");
+
+import {mergeRereadKeepingManualEdits} from "../lib/leaflet-review/reread-merge.ts";
+const manualPrior={product_name:"Ruční název",field_evidence:{manual_edit:{fields:["product_name"]}}};
+const unsafeReread=mergeRereadKeepingManualEdits({product_name:null,status:"quarantine",field_evidence:{}},manualPrior);
+assert.equal(unsafeReread.product_name,"Ruční název");
+assert.equal(unsafeReread.status,"quarantine","manual edit must not override unsafe extractor evidence");
+const safeReread=mergeRereadKeepingManualEdits({product_name:"Nový název",status:"unreviewed",field_evidence:{}},manualPrior);
+assert.equal(safeReread.product_name,"Ruční název");
+assert.equal(safeReread.status,"unreviewed");
