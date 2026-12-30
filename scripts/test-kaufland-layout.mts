@@ -48,6 +48,10 @@ const tech="S1-CZ-KW53-LFT-01_TS-2000-12";
 assert.equal(sanitizeKauflandName(tech),null);
 assert.equal(sanitizeKauflandName("Bageta "+tech),"Bageta");
 assert.equal(sanitizeKauflandName("KUPTE PŘEPRAVKU"),null);
+assert.equal(sanitizeKauflandName("NABÍDKA PLATÍ: OD 29. 12. 2026 DO 5. 1. 2027"),null);
+assert.equal(sanitizeKauflandName("OD 29. 12. 2026 DO 5. 1. 2027"),null);
+assert.equal(sanitizeKauflandName("OD PONDĚLÍ 28. 12."),null);
+assert.equal(sanitizeKauflandName("Bageta 220 g"),"Bageta 220 g");
 assert.deepEqual(kauflandPromoEvidence("XTRA MAX. 5 KUSŮ"),{
  xtraMarkerPresent:true,purchaseLimit:5,rawLimitText:"MAX. 5 KUSŮ",rawSourceText:"XTRA MAX. 5 KUSŮ"
 });
