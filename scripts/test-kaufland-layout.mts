@@ -158,7 +158,7 @@ const before=auditRows.length;
 reviewKauflandPage(auditWords,auditRows,3,{from:meta.validFrom,to:meta.validTo});
 assert.equal(auditRows.length,before,"page review must be idempotent");
 const repeated=kauflandLayout([
-  word("Jogurt",10,90,52,12),word("19,90",105,35,50,25),
-  word("Jogurt",300,90,52,12),word("19,90",400,35,50,25)
+  word("Jogurt",10,775,90,12),word("19,90",130,740,55,26),
+  word("Jogurt",280,775,90,12),word("19,90",400,740,55,26)
 ],4,{from:meta.validFrom,to:meta.validTo});
 assert.equal(repeated.filter(r=>r.product_name==="Jogurt").length,2,"repeated names with distinct OCR evidence must survive");
