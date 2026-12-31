@@ -112,7 +112,7 @@
     },
     {
       "path": "/api/cron/kaufland-first-batch",
-      "schedule": "35 9 * * *"
+      "schedule": "45 9 * * *"
     }
   ]
 }

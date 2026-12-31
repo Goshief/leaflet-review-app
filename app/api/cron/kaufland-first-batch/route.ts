@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   if (new Date().toISOString().slice(0, 10) !== "2026-12-31")
     return NextResponse.json({ ok: true, skipped: true, reason: "outside_one_day_window" });
 
-  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const productionHost = process.env.VERCEL_URL;
   if (!productionHost || process.env.VERCEL_ENV !== "production")
     return NextResponse.json({ ok: false, error: "Production host unavailable" }, { status: 503 });
   const response = await fetch("https://" + productionHost + "/api/leaflet-review", {
