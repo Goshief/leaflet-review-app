@@ -157,6 +157,12 @@ export function reviewKauflandPage(words: OcrWord[], rows: ExtractedCandidate[],
   for (const w of prices) {
     const value = Number(w.text.replace(',', '.').replace(',-', '.00'));
     if (!(value > 0 && value < 10000)) continue;
+    // Secondary/loyalty/unit prices must not be counted as missing main prices.
+    const near=words.filter(other=>other!==w &&
+      Math.abs(other.y-w.y)<Math.max(20,w.h*1.2) &&
+      Math.abs(other.x-w.x)<Math.max(115,w.w*2.2));
+    const context=near.map(other=>other.text).join(' ');
+    if(/(?:=\\s*(?:1\\s*(?:kg|l|m|ks)|100\\s*(?:g|ml))|\\b(?:kg|100\\s*g|100\\s*ml|běžná cena|původní cena)\\b)/iu.test(context))continue;
     const matched = rows.some(row => {
       const e = row.field_evidence?.price_sale as {bbox?: Box} | undefined;
       const b = e?.bbox;
