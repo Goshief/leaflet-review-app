@@ -149,7 +149,7 @@ assert.equal(safeReread.status,"unreviewed");
 
 
 // Page audit: a price without a matching product stays visible but quarantined.
-import {kauflandLayout,reviewKauflandPage,resolveKauflandEvidenceOwnership} from "../lib/leaflet-review/kaufland-layout.ts";
+import {kauflandLayout,reviewKauflandPage,resolveKauflandEvidenceOwnership,recoverKauflandCaptions} from "../lib/leaflet-review/kaufland-layout.ts";
 const auditWords=[word("Jablka",10,70,42,10),word("29,90",100,35,35,22),word("49,90",340,35,50,24)];
 const auditRows=kauflandLayout(auditWords,3,{from:meta.validFrom,to:meta.validTo});
 assert.ok(auditRows.some(r=>r.price_sale===29.9),"existing matched price retained");
@@ -184,3 +184,19 @@ second.field_evidence.product_name={raw_text:"Jablka",bbox:{x:300,y:70,width:42,
 resolveKauflandEvidenceOwnership([first,second]);
 assert.equal(first.product_name,"Jablka");
 assert.equal(second.product_name,"Jablka","same name at different coordinates is valid");
+
+
+// Recovery is conservative: uniquely paired captions are review-only.
+const recoveryRow={...rows[0]!,candidate_key:"recovery-test",
+  product_name:null,field_evidence:{...rows[0]!.field_evidence,product_name:null,
+    price_sale:{raw_text:"29,90",bbox:{x:120,y:100,width:50,height:25},source:"pdf_text"}},
+  extraction_payload:{},status:"quarantine" as const};
+recoverKauflandCaptions([word("Jablka červená",120,150,90,13)],[recoveryRow]);
+assert.equal(recoveryRow.product_name,"Jablka červená");
+assert.equal(recoveryRow.status,"quarantine","recovered names require human review");
+const ambiguousRow={...recoveryRow,product_name:null,field_evidence:{
+  ...recoveryRow.field_evidence,product_name:null},extraction_payload:{}};
+recoverKauflandCaptions([
+  word("Jablka červená",120,150,90,13),word("Hrušky zelené",120,170,90,13)
+],[ambiguousRow]);
+assert.equal(ambiguousRow.product_name,null,"ambiguous caption recovery must not guess");
