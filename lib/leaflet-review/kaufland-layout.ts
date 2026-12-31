@@ -122,7 +122,7 @@ export function recoverKauflandCaptions(words: OcrWord[], rows: ExtractedCandida
       const dx=Math.abs((b.x+b.width/2)-(p.x+p.width/2));
       const dy=Math.abs((b.y+b.height/2)-(p.y+p.height/2));
       const aligned=Math.abs(b.x-p.x)<Math.max(14,p.width*.45);
-      const above=b.y>=p.y+p.height-4 && b.y-p.y<Math.max(100,p.height*4);
+      const above=b.y+b.height<=p.y+4 && p.y-(b.y+b.height)<Math.max(100,p.height*4);
       const side=b.x+b.width<=p.x+12 && p.x-(b.x+b.width)<Math.max(75,p.width*1.6) &&
         dy<Math.max(40,p.height*1.5);
       return (aligned&&above || side) && dx<240;
