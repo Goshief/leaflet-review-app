@@ -1,0 +1,55 @@
+name: Kaufland 54-page real parser audit
+on:
+  workflow_dispatch:
+    inputs:
+      pdf_url:
+        description: 'HTTPS URL of the exact 54-page Kaufland PDF (optional if fixture committed)'
+        required: false
+        type: string
+  push:
+    branches:
+      - fix/kaufland-global-evidence-ownership-20261231
+    paths:
+      - 'scripts/audit-kaufland-54.mts'
+      - 'scripts/kaufland-pdf-to-fixture.py'
+      - '.github/workflows/kaufland-54-audit.yml'
+      - 'fixtures/kaufland-54-pages.json'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare PDF text fixture
+        env:
+          PDF_URL: ${{ inputs.pdf_url }}
+        run: |
+          mkdir -p audit-results
+          if [ -f fixtures/kaufland-54-pages.json ]; then
+            cp fixtures/kaufland-54-pages.json audit-results/fixture.json
+          elif [ -n "$PDF_URL" ]; then
+            python -m pip install --disable-pip-version-check pymupdf
+            curl --fail --location --retry 2 --max-time 120 "$PDF_URL" -o audit-results/source.pdf
+            python scripts/kaufland-pdf-to-fixture.py audit-results/source.pdf audit-results/fixture.json
+            rm audit-results/source.pdf
+          else
+            echo "::error::Missing real 54-page PDF fixture. Commit fixtures/kaufland-54-pages.json or dispatch with pdf_url."
+            exit 1
+          fi
+      - name: Run actual layout parser on all 54 pages
+        run: node --experimental-strip-types scripts/audit-kaufland-54.mts audit-results/fixture.json audit-results/kaufland-54
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kaufland-54-parser-audit
+          path: |
+            audit-results/*-offers.csv
+            audit-results/*-pages.json
+          if-no-files-found: warn
