@@ -25,7 +25,13 @@ export function kauflandProductDescriptors(raw: string | null): string[] {
   return result;
 }
 export function sanitizeKauflandName(raw: string | null): string | null {
-  const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
+  const cleaned = (raw ?? "")
+    .replace(CODE, " ")
+    // Kaufland artwork repeats promotional badges between product-name glyphs.
+    // A badge is never product identity; keep original text in source evidence.
+    .replace(/(?:^|\\s)(?:AKCE|POUZE)(?=\\s|$)/giu, " ")
+    .replace(/(?:\\s+-){2,}(?=\\s|$)/gu, " ")
+    .replace(/\\s+/gu, " ").trim();
   return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
