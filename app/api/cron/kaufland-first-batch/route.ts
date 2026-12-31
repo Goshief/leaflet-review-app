@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim();
   if (!secret || req.headers.get("authorization") !== "Bearer " + secret)
     return NextResponse.json({ ok: false }, { status: 401 });
-  if (new Date().toISOString().slice(0, 10) !== "2026-12-30")
+  if (new Date().toISOString().slice(0, 10) !== "2026-12-31")
     return NextResponse.json({ ok: true, skipped: true, reason: "outside_one_day_window" });
 
   const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
