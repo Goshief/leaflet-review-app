@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: true, skipped: true, reason: "outside_one_day_window" });
 
   // Execute in-process, like Lidl cron; avoid broken project-domain TLS and self-fetch.
-  const internalRequest = new NextRequest(req.url.replace(/\\/api\\/cron\\/kaufland-first-batch$/, "/api/leaflet-review"), {
+  const internalRequest = new NextRequest(new URL("/api/leaflet-review", req.url), {
     method: "POST",
     headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
     body: JSON.stringify({ action: "kaufland_batch_reread", leaflet_id: leafletId, ids }),
