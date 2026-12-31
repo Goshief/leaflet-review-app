@@ -24,15 +24,23 @@ export function kauflandProductDescriptors(raw: string | null): string[] {
   if (/(?:^|[^\p{L}])(?:X\s+)?XXL(?:\s+XL)?(?=$|[^\p{L}])/u.test(s)) result.push("XXL / XL");
   return result;
 }
+/** Reject contaminated product identity instead of silently turning an OCR collage into a product. */
+export function kauflandNameIsContaminated(raw: string | null): boolean {
+  const s = (raw ?? "").normalize("NFC").trim();
+  if (!s) return true;
+  if (/(?:\\bAKCE\\b[\\s\\W]*){2,}/iu.test(s)) return true;
+  if (/(?:\\bPOUZE\\b[\\s\\W]*){2,}/iu.test(s)) return true;
+  if (/\\bPULTOVÝ\\s+PRODEJ\\b/iu.test(s)) return true;
+  if (/(?:^|\\s)(?:AKCE|POUZE)(?=\\s|$)/iu.test(s)) return true;
+  if (/(?:^|\\s)(?:-\\s*){2,}/u.test(s)) return true;
+  return V51_NOISE.test(s) || V51_FRAGMENT.test(s) || V51_DATE.test(s);
+}
 export function sanitizeKauflandName(raw: string | null): string | null {
-  const cleaned = (raw ?? "")
-    .replace(CODE, " ")
-    // Kaufland artwork repeats promotional badges between product-name glyphs.
-    // A badge is never product identity; keep original text in source evidence.
-    .replace(/(?:^|\s)(?:AKCE|POUZE)(?=\s|$)/giu, " ")
-    .replace(/(?:\s+-){2,}(?=\s|$)/gu, " ")
-    .replace(/\s+/gu, " ").trim();
-  return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
+  // Reject the whole contaminated name. Original OCR remains in source_text and
+  // extraction_payload for review; do not guess which fragments belong together.
+  if (kauflandNameIsContaminated(raw)) return null;
+  const cleaned = (raw ?? "").replace(CODE, " ").replace(/\\s+/gu, " ").trim();
+  return cleaned && !INVALID.test(cleaned) && !kauflandNameIsContaminated(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
   const raw = sourceText ?? "";
