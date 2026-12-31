@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { POST as runKauflandReread } from "@/app/api/leaflet-review/route";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -18,15 +19,11 @@ export async function GET(req: NextRequest) {
   if (new Date().toISOString().slice(0, 10) !== "2026-12-31")
     return NextResponse.json({ ok: true, skipped: true, reason: "outside_one_day_window" });
 
-  const productionHost = process.env.VERCEL_URL;
-  if (!productionHost || process.env.VERCEL_ENV !== "production")
-    return NextResponse.json({ ok: false, error: "Production host unavailable" }, { status: 503 });
-  const response = await fetch("https://" + productionHost + "/api/leaflet-review", {
+  // Execute in-process, like Lidl cron; avoid broken project-domain TLS and self-fetch.
+  const internalRequest = new NextRequest(req.url.replace(/\\/api\\/cron\\/kaufland-first-batch$/, "/api/leaflet-review"), {
     method: "POST",
     headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
     body: JSON.stringify({ action: "kaufland_batch_reread", leaflet_id: leafletId, ids }),
-    cache: "no-store",
   });
-  const result = await response.json().catch(() => ({ ok: false, error: "Invalid response" }));
-  return NextResponse.json(result, { status: response.status });
+  return runKauflandReread(internalRequest);
 }
