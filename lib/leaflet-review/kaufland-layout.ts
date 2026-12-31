@@ -102,15 +102,15 @@ export function recoverKauflandCaptions(words: OcrWord[], rows: ExtractedCandida
     r.extraction_payload.layout!=="kaufland-unmatched");
   const captions = words.filter(w=>
     w.w>18 && w.h>=9 && w.h<=28 &&
-    /\\p{L}/u.test(w.text) &&
+    /\p{L}/u.test(w.text) &&
     !/^(?:AKCE|Kč|XTRA|NOVINKA|POUZE|SLEVA|OD|DO)$/iu.test(w.text.trim()) &&
-    !/\\d+\\s*(?:kg|g|ml|l|ks)\\b/i.test(w.text) &&
+    !/\d+\s*(?:kg|g|ml|l|ks)\b/i.test(w.text) &&
     !claimed.some(b=>overlap(b,{x:w.x,y:w.y,width:w.w,height:w.h})>.4)
   );
   const eligible = captions.filter(w=>{
     const value=w.text.trim();
     return value.length>=5 && value.length<=100 &&
-      !/\\d+[,.]\\d{2}/.test(value) && !/^[\\d\\W]+$/u.test(value);
+      !/\d+[,.]\d{2}/.test(value) && !/^[\d\W]+$/u.test(value);
   });
   const priceBox=(r:ExtractedCandidate)=>
     (r.field_evidence.price_sale as {bbox?:Box}|undefined)?.bbox??null;
