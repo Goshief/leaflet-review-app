@@ -28,18 +28,18 @@ export function kauflandProductDescriptors(raw: string | null): string[] {
 export function kauflandNameIsContaminated(raw: string | null): boolean {
   const s = (raw ?? "").normalize("NFC").trim();
   if (!s) return true;
-  if (/(?:\\bAKCE\\b[\\s\\W]*){2,}/iu.test(s)) return true;
-  if (/(?:\\bPOUZE\\b[\\s\\W]*){2,}/iu.test(s)) return true;
-  if (/\\bPULTOVÝ\\s+PRODEJ\\b/iu.test(s)) return true;
-  if (/(?:^|\\s)(?:AKCE|POUZE)(?=\\s|$)/iu.test(s)) return true;
-  if (/(?:^|\\s)(?:-\\s*){2,}/u.test(s)) return true;
+  if (/(?:\bAKCE\b[\s\W]*){2,}/iu.test(s)) return true;
+  if (/(?:\bPOUZE\b[\s\W]*){2,}/iu.test(s)) return true;
+  if (/\bPULTOVÝ\s+PRODEJ\b/iu.test(s)) return true;
+  if (/(?:^|\s)(?:AKCE|POUZE)(?=\s|$)/iu.test(s)) return true;
+  if (/(?:^|\s)(?:-\s*){2,}/u.test(s)) return true;
   return V51_NOISE.test(s) || V51_FRAGMENT.test(s) || V51_DATE.test(s);
 }
 export function sanitizeKauflandName(raw: string | null): string | null {
   // Reject the whole contaminated name. Original OCR remains in source_text and
   // extraction_payload for review; do not guess which fragments belong together.
   if (kauflandNameIsContaminated(raw)) return null;
-  const cleaned = (raw ?? "").replace(CODE, " ").replace(/\\s+/gu, " ").trim();
+  const cleaned = (raw ?? "").replace(CODE, " ").replace(/\s+/gu, " ").trim();
   return cleaned && !INVALID.test(cleaned) && !kauflandNameIsContaminated(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
