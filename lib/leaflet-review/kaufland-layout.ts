@@ -165,7 +165,7 @@ export function recoverKauflandCaptions(words: OcrWord[], rows: ExtractedCandida
     const choices=links[i]!;
     if(!choices.length)continue;
     const best=choices[0]!;
-    if(choices[1]&&choices[1]!.score-best.score<12)continue;
+    if(choices[1]&&choices[1]!.score-best.score<28)continue;
     if(links.some((l,j)=>j!==i&&l[0]?.caption===best.caption&&
       l[0]!.score<=best.score+12))continue;
     const row=targets[i]!;
