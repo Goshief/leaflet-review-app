@@ -191,12 +191,12 @@ const recoveryRow={...rows[0]!,candidate_key:"recovery-test",
   product_name:null,field_evidence:{...rows[0]!.field_evidence,product_name:null,
     price_sale:{raw_text:"29,90",bbox:{x:120,y:100,width:50,height:25},source:"pdf_text"}},
   extraction_payload:{},status:"quarantine" as const};
-recoverKauflandCaptions([word("Jablka červená",120,150,90,13)],[recoveryRow]);
+recoverKauflandCaptions([word("Jablka červená",120,75,90,13)],[recoveryRow]);
 assert.equal(recoveryRow.product_name,"Jablka červená");
 assert.equal(recoveryRow.status,"quarantine","recovered names require human review");
 const ambiguousRow={...recoveryRow,product_name:null,field_evidence:{
   ...recoveryRow.field_evidence,product_name:null},extraction_payload:{}};
 recoverKauflandCaptions([
-  word("Jablka červená",120,150,90,13),word("Hrušky zelené",120,170,90,13)
+  word("Jablka červená",120,150,90,13),word("Hrušky zelené",120,55,90,13)
 ],[ambiguousRow]);
 assert.equal(ambiguousRow.product_name,null,"ambiguous caption recovery must not guess");
