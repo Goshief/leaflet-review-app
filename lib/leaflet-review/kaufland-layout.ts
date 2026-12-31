@@ -39,43 +39,55 @@ export function kauflandLayout(
     pageNo, validFrom: dates.from, validTo: dates.to, retailer: "kaufland"
   });
 
-  for (const candidate of candidates) {
-    const name = normalized(candidate.product_name);
-    const box = nameBox(candidate);
-    const own = candidate.source_bbox;
-    if (!name || !box || !own) continue;
+  resolveKauflandEvidenceOwnership(candidates);
+  return reviewKauflandPage(words, candidates, pageNo, dates);
+}
 
-    const sharedEvidence = candidates.some(other =>
-      other !== candidate &&
-      normalized(other.product_name) === name &&
-      !!nameBox(other) &&
-      overlap(box, nameBox(other)!) > 0.6
-    );
-
-    const priceEvidence = candidate.field_evidence?.price_sale as { bbox?: Box } | undefined;
-    const ownPrice = priceEvidence?.bbox;
-    if (!ownPrice) continue;
-    const selfDistance = distance(box, ownPrice);
-    const belongsToOther = candidates.some(other => {
-      if (other === candidate) return false;
-      const otherPrice = (other.field_evidence?.price_sale as {bbox?: Box} | undefined)?.bbox;
-      if (!otherPrice || overlap(ownPrice, otherPrice) > 0.35) return false;
-      // Only a clearly closer price with a distinct text region is a conflict.
-      return distance(box, otherPrice) + Math.max(16, box.height * 1.5) < selfDistance;
-    });
-
-    if (sharedEvidence || belongsToOther) {
-      candidate.product_name = null;
-      candidate.status = "quarantine";
-      candidate.review_reason =
-        "Kaufland: název je sdílený mezi nabídkami nebo geometricky patří jiné nabídce.";
-      candidate.extraction_payload = {
-        ...candidate.extraction_payload,
-        kaufland_layout_conflict: true
-      };
+/**
+ * Resolve names across the whole page. The same OCR text is allowed at distinct
+ * positions; a single OCR box can belong to at most one price.
+ * Never use nearest-price distance as a hard rejection criterion.
+ */
+export function resolveKauflandEvidenceOwnership(rows: ExtractedCandidate[]): void {
+  const valid = rows.map((row, index) => ({row, index, box:nameBox(row)}))
+    .filter((entry): entry is {row:ExtractedCandidate;index:number;box:Box} =>
+      !!entry.box && !!entry.row.product_name);
+  const parent = valid.map((_,i)=>i);
+  const root = (i:number):number => {
+    while(parent[i]!==i){parent[i]=parent[parent[i]!]!;i=parent[i]!;}
+    return i;
+  };
+  for(let i=0;i<valid.length;i++)for(let j=i+1;j<valid.length;j++){
+    // Text similarity is NOT ownership: only overlapping source evidence conflicts.
+    if(overlap(valid[i]!.box,valid[j]!.box)>0.6){
+      const a=root(i),b=root(j);if(a!==b)parent[b]=a;
     }
   }
-  return reviewKauflandPage(words, candidates, pageNo, dates);
+  const groups=new Map<number,typeof valid>();
+  for(let i=0;i<valid.length;i++){
+    const r=root(i);groups.set(r,[...(groups.get(r)??[]),valid[i]!]);
+  }
+  for(const group of groups.values()){
+    if(group.length<2)continue;
+    const scored=group.map(entry=>{
+      const raw=entry.row.extraction_payload.kaufland_v51_pair_score;
+      const score=typeof raw==="number"&&Number.isFinite(raw)?raw:Infinity;
+      return {...entry,score};
+    }).sort((a,b)=>a.score-b.score);
+    // Keep a winner only when geometric evidence has an unambiguous margin.
+    const unique=scored[0]!.score<Infinity &&
+      scored[1]!.score-scored[0]!.score>12;
+    for(const entry of unique?scored.slice(1):scored){
+      const row=entry.row;
+      row.product_name=null;
+      row.field_evidence={...row.field_evidence,product_name:null};
+      row.status="quarantine";
+      row.confidence=.1;
+      row.review_reason="Kaufland: jeden OCR důkaz názvu nárokuje více cen; vyžaduje kontrolu.";
+      row.extraction_payload={...row.extraction_payload,
+        kaufland_layout_conflict:true,kaufland_ownership_v3:true};
+    }
+  }
 }
 
 /** Page-level audit: retain every unclaimed large price for human review. */
