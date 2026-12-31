@@ -149,7 +149,7 @@ assert.equal(safeReread.status,"unreviewed");
 
 
 // Page audit: a price without a matching product stays visible but quarantined.
-import {kauflandLayout,reviewKauflandPage} from "../lib/leaflet-review/kaufland-layout.ts";
+import {kauflandLayout,reviewKauflandPage,resolveKauflandEvidenceOwnership} from "../lib/leaflet-review/kaufland-layout.ts";
 const auditWords=[word("Jablka",10,70,42,10),word("29,90",100,35,35,22),word("49,90",340,35,50,24)];
 const auditRows=kauflandLayout(auditWords,3,{from:meta.validFrom,to:meta.validTo});
 assert.ok(auditRows.some(r=>r.price_sale===29.9),"existing matched price retained");
@@ -162,3 +162,25 @@ const repeated=kauflandLayout([
   word("Jogurt",280,775,90,12),word("19,90",400,740,55,26)
 ],4,{from:meta.validFrom,to:meta.validTo});
 assert.equal(repeated.filter(r=>r.product_name==="Jogurt").length,2,"repeated names with distinct OCR evidence must survive");
+
+
+// One OCR name box must never be published as two different products.
+const ownedBase=rows[0]!;
+const clone=(x:number,score:number)=>({
+  ...ownedBase,product_name:"Jablka",status:"unreviewed" as const,confidence:.64,
+  field_evidence:{...ownedBase.field_evidence,
+    product_name:{raw_text:"Jablka",bbox:{x:10,y:70,width:42,height:10},source:"pdf_text"}},
+  extraction_payload:{...ownedBase.extraction_payload,kaufland_v51_pair_score:score},
+  candidate_key:"ownership-"+x
+});
+const owner=clone(1,12),loser=clone(2,38);
+resolveKauflandEvidenceOwnership([owner,loser]);
+assert.equal(owner.product_name,"Jablka","best geometric owner survives");
+assert.equal(loser.product_name,null,"shared OCR evidence is not published twice");
+assert.equal(loser.field_evidence.product_name,null,"rejected name evidence must be cleared");
+assert.equal(loser.status,"quarantine");
+const first=clone(3,12),second=clone(4,12);
+second.field_evidence.product_name={raw_text:"Jablka",bbox:{x:300,y:70,width:42,height:10},source:"pdf_text"};
+resolveKauflandEvidenceOwnership([first,second]);
+assert.equal(first.product_name,"Jablka");
+assert.equal(second.product_name,"Jablka","same name at different coordinates is valid");
