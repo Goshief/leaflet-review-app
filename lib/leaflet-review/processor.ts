@@ -4,6 +4,7 @@ import {attachPrintedBlocks} from "./printed-block-import";
 import {applyCandidateQuality} from "./quality-resolver";
 import {joinPriceParts} from "./price-parts";
 import { lidlLayout, reviewLidlPage } from "./lidl-layout";
+import { kauflandLayout } from "./kaufland-layout";
 import { createHash } from "node:crypto";
 import type { OcrWord } from "@/lib/ocr/types";
 import { textItemsToOcrWords } from "@/lib/pdf/text-words";
@@ -72,7 +73,7 @@ export async function processLeafletPdf(args:{supabase:any;bucket:string;path:st
     pages=states.map((x:any)=>Number(x.page_no)).filter((n:number)=>!done.has(n));
   }else if(args.page){pages=[args.page];}else if(args.force){pages=Array.from({length:doc.numPages},(_,i)=>i+1);}else{pages=states.filter((x:any)=>x.status!=="completed").map((x:any)=>Number(x.page_no));}
   let emptyKauflandPages:number[]=[];
-  for(const pageNo of pages){if(pageNo<1||pageNo>doc.numPages)throw new Error(`Stránka musí být 1 až ${doc.numPages}.`);const state=stateByPage.get(pageNo) as any;await markPageStart(s,leaflet.id,pageNo,Number(state?.attempt_count||0));try{if(args.failPageForTest===pageNo)throw new Error("TEST_INJECTED_PAGE_FAILURE");const{data:existingBefore,error:existingError}=await s.from("leaflet_item_candidates").select("id,candidate_key,status,field_evidence,source_bbox,price_sale,price_loyalty,review_reason,reviewed_at").eq("leaflet_id",leaflet.id).eq("page_no",pageNo);if(existingError)throw new Error(`candidate lookup: ${existingError.message}`);const existing=existingBefore??[];if((args.fillEmptyPages||args.retryIncomplete) && existing.length)throw new Error("Page changed while recovering");const page=await pageWords(doc,pageNo);page.words=joinPriceParts(args.retailer,page.words);const layout=args.retailer.toLowerCase()==="lidl" ? lidlLayout(page.words,pageNo,validity) : null;
+  for(const pageNo of pages){if(pageNo<1||pageNo>doc.numPages)throw new Error(`Stránka musí být 1 až ${doc.numPages}.`);const state=stateByPage.get(pageNo) as any;await markPageStart(s,leaflet.id,pageNo,Number(state?.attempt_count||0));try{if(args.failPageForTest===pageNo)throw new Error("TEST_INJECTED_PAGE_FAILURE");const{data:existingBefore,error:existingError}=await s.from("leaflet_item_candidates").select("id,candidate_key,status,field_evidence,source_bbox,price_sale,price_loyalty,review_reason,reviewed_at").eq("leaflet_id",leaflet.id).eq("page_no",pageNo);if(existingError)throw new Error(`candidate lookup: ${existingError.message}`);const existing=existingBefore??[];if((args.fillEmptyPages||args.retryIncomplete) && existing.length)throw new Error("Page changed while recovering");const page=await pageWords(doc,pageNo);page.words=joinPriceParts(args.retailer,page.words);const layout=args.retailer.toLowerCase()==="lidl" ? lidlLayout(page.words,pageNo,validity) : args.retailer.toLowerCase()==="kaufland" ? kauflandLayout(page.words,pageNo,validity) : null;
     const extracted=layout ?? extractLeafletCandidates(page.words,{pageNo,validFrom:validity.from,validTo:validity.to,retailer:args.retailer}).map(c=>{
       const resolved=applyPromoEvidence(applyVariantEvidence(applyBrandAliases(c,brandAliases)),page.words);
       if(args.retailer!=="penny")return resolved;
