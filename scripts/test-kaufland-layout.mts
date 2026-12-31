@@ -197,6 +197,6 @@ assert.equal(recoveryRow.status,"quarantine","recovered names require human revi
 const ambiguousRow={...recoveryRow,product_name:null,field_evidence:{
   ...recoveryRow.field_evidence,product_name:null},extraction_payload:{}};
 recoverKauflandCaptions([
-  word("Jablka červená",120,150,90,13),word("Hrušky zelené",120,55,90,13)
+  word("Jablka červená",120,75,90,13),word("Hrušky zelené",120,55,90,13)
 ],[ambiguousRow]);
 assert.equal(ambiguousRow.product_name,null,"ambiguous caption recovery must not guess");
