@@ -146,3 +146,19 @@ assert.equal(unsafeReread.status,"quarantine","manual edit must not override uns
 const safeReread=mergeRereadKeepingManualEdits({product_name:"Nový název",status:"unreviewed",field_evidence:{}},manualPrior);
 assert.equal(safeReread.product_name,"Ruční název");
 assert.equal(safeReread.status,"unreviewed");
+
+
+// Page audit: a price without a matching product stays visible but quarantined.
+import {kauflandLayout,reviewKauflandPage} from "../lib/leaflet-review/kaufland-layout.ts";
+const auditWords=[word("Jablka",10,70,42,10),word("29,90",100,35,35,22),word("49,90",340,35,50,24)];
+const auditRows=kauflandLayout(auditWords,3,{from:meta.validFrom,to:meta.validTo});
+assert.ok(auditRows.some(r=>r.price_sale===29.9),"existing matched price retained");
+assert.ok(auditRows.some(r=>r.price_sale===49.9&&r.status==="quarantine"&&r.product_name===null),"unmatched price audited");
+const before=auditRows.length;
+reviewKauflandPage(auditWords,auditRows,3,{from:meta.validFrom,to:meta.validTo});
+assert.equal(auditRows.length,before,"page review must be idempotent");
+const repeated=kauflandLayout([
+  word("Jogurt",10,90,52,12),word("19,90",105,35,50,25),
+  word("Jogurt",300,90,52,12),word("19,90",400,35,50,25)
+],4,{from:meta.validFrom,to:meta.validTo});
+assert.equal(repeated.filter(r=>r.product_name==="Jogurt").length,2,"repeated names with distinct OCR evidence must survive");
