@@ -29,9 +29,9 @@ export function sanitizeKauflandName(raw: string | null): string | null {
     .replace(CODE, " ")
     // Kaufland artwork repeats promotional badges between product-name glyphs.
     // A badge is never product identity; keep original text in source evidence.
-    .replace(/(?:^|\\s)(?:AKCE|POUZE)(?=\\s|$)/giu, " ")
-    .replace(/(?:\\s+-){2,}(?=\\s|$)/gu, " ")
-    .replace(/\\s+/gu, " ").trim();
+    .replace(/(?:^|\s)(?:AKCE|POUZE)(?=\s|$)/giu, " ")
+    .replace(/(?:\s+-){2,}(?=\s|$)/gu, " ")
+    .replace(/\s+/gu, " ").trim();
   return cleaned && !INVALID.test(cleaned) && !V51_NOISE.test(cleaned) && !V51_FRAGMENT.test(cleaned) && !V51_DATE.test(cleaned) ? cleaned : null;
 }
 export function kauflandPromoEvidence(sourceText: string | null) {
