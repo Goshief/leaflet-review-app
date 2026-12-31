@@ -40,6 +40,7 @@ export function kauflandLayout(
   });
 
   resolveKauflandEvidenceOwnership(candidates);
+  recoverKauflandCaptions(words, candidates);
   return reviewKauflandPage(words, candidates, pageNo, dates);
 }
 
@@ -87,6 +88,65 @@ export function resolveKauflandEvidenceOwnership(rows: ExtractedCandidate[]): vo
       row.extraction_payload={...row.extraction_payload,
         kaufland_layout_conflict:true,kaufland_ownership_v3:true};
     }
+  }
+}
+
+/**
+ * Second-pass caption recovery. Only a single eligible caption and a single
+ * eligible price may claim each other. Never infer a name from price equality.
+ * This intentionally remains conservative: doubtful candidates stay quarantined.
+ */
+export function recoverKauflandCaptions(words: OcrWord[], rows: ExtractedCandidate[]): void {
+  const claimed = rows.filter(r=>r.product_name && nameBox(r)).map(r=>nameBox(r)!);
+  const prices = rows.filter(r=>!r.product_name && r.price_sale!=null &&
+    r.extraction_payload.layout!=="kaufland-unmatched");
+  const captions = words.filter(w=>
+    w.w>18 && w.h>=9 && w.h<=28 &&
+    /\\p{L}/u.test(w.text) &&
+    !/^(?:AKCE|Kč|XTRA|NOVINKA|POUZE|SLEVA|OD|DO)$/iu.test(w.text.trim()) &&
+    !/\\d+\\s*(?:kg|g|ml|l|ks)\\b/i.test(w.text) &&
+    !claimed.some(b=>overlap(b,{x:w.x,y:w.y,width:w.w,height:w.h})>.4)
+  );
+  const eligible = captions.filter(w=>{
+    const value=w.text.trim();
+    return value.length>=5 && value.length<=100 &&
+      !/\\d+[,.]\\d{2}/.test(value) && !/^[\\d\\W]+$/u.test(value);
+  });
+  const priceBox=(r:ExtractedCandidate)=>
+    (r.field_evidence.price_sale as {bbox?:Box}|undefined)?.bbox??null;
+  const links=prices.map(row=>{
+    const p=priceBox(row);
+    if(!p)return [] as OcrWord[];
+    return eligible.filter(w=>{
+      const b={x:w.x,y:w.y,width:w.w,height:w.h};
+      const dx=Math.abs((b.x+b.width/2)-(p.x+p.width/2));
+      const dy=Math.abs((b.y+b.height/2)-(p.y+p.height/2));
+      const aligned=Math.abs(b.x-p.x)<Math.max(14,p.width*.45);
+      const above=b.y>=p.y+p.height-4 && b.y-p.y<Math.max(100,p.height*4);
+      const side=b.x+b.width<=p.x+12 && p.x-(b.x+b.width)<Math.max(75,p.width*1.6) &&
+        dy<Math.max(40,p.height*1.5);
+      return (aligned&&above || side) && dx<240;
+    });
+  });
+  for(let i=0;i<prices.length;i++){
+    const choices=links[i]!;
+    if(choices.length!==1)continue;
+    const caption=choices[0]!;
+    if(links.filter(list=>list.includes(caption)).length!==1)continue;
+    const row=prices[i]!;
+    // An earlier quarantine reason (e.g. XTRA) must never be overridden.
+    if(row.extraction_payload.kaufland_layout_conflict ||
+       row.extraction_payload.kaufland_v51_duplicate_name_evidence)continue;
+    const b={x:caption.x,y:caption.y,width:caption.w,height:caption.h};
+    row.product_name=caption.text.trim();
+    row.field_evidence={...row.field_evidence,product_name:{
+      raw_text:caption.text,bbox:b,source:"pdf_text"
+    }};
+    row.status="quarantine";
+    row.confidence=.1;
+    row.review_reason="Kaufland: název obnoven druhým průchodem; vyžaduje ruční ověření.";
+    row.extraction_payload={...row.extraction_payload,kaufland_caption_recovery_v1:true};
+    claimed.push(b);
   }
 }
 
