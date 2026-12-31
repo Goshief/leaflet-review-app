@@ -33,6 +33,10 @@ export function pageNeedsEvidence(retailer:string,text:string,candidateCount:num
    !normalized.includes("cena s body") &&
    !normalized.includes("bezna prodejni cena");
  if(isKauflandLegalCouponPage)return false;
+ // Whole-koruna XTRA points prices are real offers, not an empty page.
+ // Keep this page failed until a price/name-aware parser can review them.
+ if(retailer==="kaufland" && /\\bcena s body\\b/.test(normalized) &&
+    /\\b\\d{1,4}\\s*k\\s*c\\b/.test(normalized))return true;
  const prices=normalized.match(/\b\d{1,4}[,.]\d{2}\b/g)??[];
  if(retailer==="penny"&&prices.length===1&&/\bu nas v nabidce za cenu jiz od\s+\d{1,4}[,.]\d{2}\s*k\s*c\b/.test(normalized))return false;
  return !text.trim()||/\d{1,4}[,.]\d{2}/.test(text);
