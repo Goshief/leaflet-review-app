@@ -153,16 +153,15 @@ export function recoverKauflandCaptions(words: OcrWord[], rows: ExtractedCandida
 /** Page-level audit: retain every unclaimed large price for human review. */
 export function reviewKauflandPage(words: OcrWord[], rows: ExtractedCandidate[], pageNo: number,
   dates: {from:string|null;to:string|null}): ExtractedCandidate[] {
-  const prices = words.filter(w => w.h >= 18 && /^\d{1,4}[,.](?:\d{2}|-)$/.test(w.text.normalize('NFKC')));
+  const heights=words.map(w=>w.h).filter(h=>Number.isFinite(h)&&h>0).sort((a,b)=>a-b);
+  const median=heights[Math.floor(heights.length/2)]??8;
+  const minHeight=Math.max(18,Math.min(32,median*1.7));
+  const prices = words.filter(w => w.h >= minHeight && /^\d{1,4}[,.](?:\d{2}|-)$/.test(w.text.normalize('NFKC')));
   for (const w of prices) {
     const value = Number(w.text.replace(',', '.').replace(',-', '.00'));
     if (!(value > 0 && value < 10000)) continue;
-    // Secondary/loyalty/unit prices must not be counted as missing main prices.
-    const near=words.filter(other=>other!==w &&
-      Math.abs(other.y-w.y)<Math.max(20,w.h*1.2) &&
-      Math.abs(other.x-w.x)<Math.max(115,w.w*2.2));
-    const context=near.map(other=>other.text).join(' ');
-    if(/(?:=\\s*(?:1\\s*(?:kg|l|m|ks)|100\\s*(?:g|ml))|\\b(?:kg|100\\s*g|100\\s*ml|běžná cena|původní cena)\\b)/iu.test(context))continue;
+    // Never discard a possible main price because a unit-price label is nearby.
+    // Preserve unclaimed evidence in quarantine for page-level reconciliation.
     const matched = rows.some(row => {
       const e = row.field_evidence?.price_sale as {bbox?: Box} | undefined;
       const b = e?.bbox;
