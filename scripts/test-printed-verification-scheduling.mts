@@ -11,5 +11,5 @@ assert.match(queue,/const resumeIncomplete=!recovery&&data\.processing_status===
 assert.match(queue,/processing_status\.eq\.failed/);
 assert.match(verifier,/const pages=\(states\.data\?\?\[\]\)\.filter/);
 assert.match(verifier,/return \[\.\.\.pageHashes\]\.some/);
-assert.match(verifier,/const VERSION="printed-raster-v6"/);
+assert.match(verifier,/const VERSION="printed-raster-v7"/);
 console.log("Lidl/Kaufland printed verification scheduling regression checks passed");
