@@ -71,7 +71,7 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  const data=await s.from("leaflet_item_candidates").select("*").eq("leaflet_id",doc.id).limit(1000);
  if(states.error||data.error)throw Error("verification lookup failed");
  const all=data.data??[];
- const pages=(states.data??[]).filter((p:any)=>all.some((r:any)=>r.page_no===p.page_no&&!protectedRow(r))&&!all.some((r:any)=>r.page_no===p.page_no&&r.extraction_payload?.printed_scan?.version===VERSION&&r.extraction_payload?.printed_scan?.source_sha256===sourceSha&&r.extraction_payload?.printed_scan?.page_text_sha256===p.source_text_hash));
+ // Scan completed pages even when the first extraction produced no candidates.\n // Otherwise missed products on empty pages can never be recovered.\n const pages=(states.data??[]).filter((p:any)=>!all.some((r:any)=>r.page_no===p.page_no&&r.extraction_payload?.printed_scan?.version===VERSION&&r.extraction_payload?.printed_scan?.source_sha256===sourceSha&&r.extraction_payload?.printed_scan?.page_text_sha256===p.source_text_hash));
  if(!pages.length)return {verified:0,published:0,pages:0,skipped:true};
  let verified=0,published=0,done=0,totalBlocks=0,safeCandidates=0;const outcomes:Record<string,number>={};
  const {PDFiumLibrary}=await import("@hyzyla/pdfium");const {createCanvas}=await import("@napi-rs/canvas");const {createWorker,PSM}=await import("tesseract.js");
@@ -118,5 +118,5 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  return {verified,published,pages:done,remaining:Math.max(0,pages.length-done),totalBlocks,safeCandidates,outcomes};
 }
 export function needsPrintedVerification(rows:any[],pageHashes:Map<number,string>){
- return rows.some(r=>!protectedRow(r)&&!r.manual_edit&&pageHashes.has(r.page_no)&&!rows.some(x=>x.page_no===r.page_no&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHashes.get(r.page_no)));
+ return [...pageHashes].some(([pageNo,pageHash])=>!rows.some(x=>x.page_no===pageNo&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHash));
 }
