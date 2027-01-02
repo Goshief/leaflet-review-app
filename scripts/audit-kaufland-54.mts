@@ -27,6 +27,9 @@ for (let i = 0; i < 54; i++) {
     assert.equal(c.page_no, i + 1);
     assert.ok(!keys.has(c.candidate_key), "Duplicate candidate key: " + c.candidate_key);
     keys.add(c.candidate_key);
+    assert.ok(["quarantine", "unreviewed", "approved", "rejected"].includes(c.status), "Invalid review status on page " + (i + 1));
+    if (c.price_sale != null) assert.ok(Number.isFinite(c.price_sale) && c.price_sale > 0, "Invalid sale price on page " + (i + 1));
+    if (c.status === "approved") assert.ok(c.product_name && c.price_sale != null, "Incomplete approved offer on page " + (i + 1));
     rows.push([i + 1, c.candidate_key, c.product_name, c.price_sale, c.price_standard, c.price_loyalty, c.price_per_unit, c.status, c.review_reason, c.source_text, JSON.stringify(c.field_evidence), JSON.stringify(c.extraction_payload)]);
   }
   pages.push({
@@ -36,6 +39,9 @@ for (let i = 0; i < 54; i++) {
     unmatched_prices: candidates.filter(c => c.extraction_payload.layout === "kaufland-unmatched").length
   });
 }
+assert.equal(pages.length, 54, "All 54 pages must be audited");
+assert.ok(rows.length > 0, "Parser returned no candidates");
+assert.ok(pages.some(p => p.named > 0), "Parser returned no named products");
 fs.writeFileSync(prefix + "-offers.csv", [headers.map(csv).join(","), ...rows.map(r => r.map(csv).join(","))].join("\n") + "\n");
 fs.writeFileSync(prefix + "-pages.json", JSON.stringify({source: input, dates, pages}, null, 2) + "\n");
 console.log(JSON.stringify({pages: pages.length, candidates: rows.length, named: pages.reduce((n,p)=>n+p.named,0), quarantine: pages.reduce((n,p)=>n+p.quarantine,0), unmatched_prices: pages.reduce((n,p)=>n+p.unmatched_prices,0)},null,2));
