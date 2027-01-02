@@ -5,8 +5,8 @@ import {findRetailerPrintedBlocks,findKauflandRasterOnlyBlocks,type KauflandRast
 import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
-const VERSION="printed-raster-v5";
-const eligible=new Set(["albert","billa","kaufland","penny","rossmann","tesco","teta"]);
+const VERSION="printed-raster-v7";
+const eligible=new Set(["albert","billa","kaufland","lidl","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
 type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
 const sameAnchor=(row:any,b:RasterBlock,tolerance=.2)=>{const a=row.extraction_payload?.main_price;return !!a&&Math.abs(Number(a.x)-b.anchor.x)<tolerance&&Math.abs(Number(a.y)-b.anchor.y)<tolerance;};
@@ -14,10 +14,12 @@ const protectedRow=(r:any)=>r.status==="approved"||r.status==="rejected"||r.fiel
 const conditional=(r:any)=>r.loyalty_required===true||r.price_loyalty!=null||r.price_without_loyalty!=null||r.minimum_quantity!=null||r.promo_condition!=null||r.promo_label!=null||r.item_valid_from!=null||r.item_valid_to!=null;
 const literal=(b:PennyPrintedBlock)=>[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ").replace(/\*+/g,"").replace(/\s{2,}/g," ").trim();
 const blockedLabel=/(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu;
+// A detached adjective or trailing ingredient is not a verified product title.
+const incompleteTitle=/^(?:polotovaru|zmrazeného|pouze|výrobku|produktu|balení|akce|sleva)$/iu;
 const normalize=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).sort().join(" ");
 const ev=(raw_text:string,bbox:PennyPrintedBlock["box"])=>({source:"pdf_text",raw_text,bbox});
 export function safePrintedBlock(b:RasterBlock,other:RasterBlock[]){
- return !b.warnings.length&&!blockedLabel.test(b.name+" "+b.detail)&&!other.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
+ return !b.warnings.length&&!incompleteTitle.test(b.name.trim())&&!blockedLabel.test(b.name+" "+b.detail)&&!other.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
 }
 export function candidatePatch(row:any,b:PennyPrintedBlock,doc:any,sourceSha:string,pageHash:string,ocr:unknown,priceMode:string){
  const name=literal(b);
@@ -71,7 +73,9 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  const data=await s.from("leaflet_item_candidates").select("*").eq("leaflet_id",doc.id).limit(1000);
  if(states.error||data.error)throw Error("verification lookup failed");
  const all=data.data??[];
- const pages=(states.data??[]).filter((p:any)=>all.some((r:any)=>r.page_no===p.page_no&&!protectedRow(r))&&!all.some((r:any)=>r.page_no===p.page_no&&r.extraction_payload?.printed_scan?.version===VERSION&&r.extraction_payload?.printed_scan?.source_sha256===sourceSha&&r.extraction_payload?.printed_scan?.page_text_sha256===p.source_text_hash));
+ // Scan completed pages even when the first extraction produced no candidates.
+ // Otherwise missed products on empty pages can never be recovered.
+ const pages=(states.data??[]).filter((p:any)=>!all.some((r:any)=>r.page_no===p.page_no&&r.extraction_payload?.printed_scan?.version===VERSION&&r.extraction_payload?.printed_scan?.source_sha256===sourceSha&&r.extraction_payload?.printed_scan?.page_text_sha256===p.source_text_hash));
  if(!pages.length)return {verified:0,published:0,pages:0,skipped:true};
  let verified=0,published=0,done=0,totalBlocks=0,safeCandidates=0;const outcomes:Record<string,number>={};
  const {PDFiumLibrary}=await import("@hyzyla/pdfium");const {createCanvas}=await import("@napi-rs/canvas");const {createWorker,PSM}=await import("tesseract.js");
@@ -79,7 +83,10 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  let worker:Awaited<ReturnType<typeof createWorker>>|undefined;
  try{
   if(textDoc.numPages!==doc.page_count||raster.getPageCount()!==doc.page_count)throw Error("verification edition changed");
-  for(const p of pages.sort((a:any,b:any)=>a.page_no-b.page_no)){
+  // Pages with candidate rows can persist a scan marker; process those first.
+  // Empty pages must not repeatedly consume the entire five-page budget.
+  const markable=(p:any)=>all.some((r:any)=>r.page_no===p.page_no&&!protectedRow(r));
+  for(const p of pages.sort((a:any,b:any)=>Number(markable(b))-Number(markable(a))||a.page_no-b.page_no)){
    if(done>=5||Date.now()>stop-15000)break;
    const pageNo=Number(p.page_no),page=await textDoc.getPage(pageNo);
    try{
@@ -118,5 +125,5 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  return {verified,published,pages:done,remaining:Math.max(0,pages.length-done),totalBlocks,safeCandidates,outcomes};
 }
 export function needsPrintedVerification(rows:any[],pageHashes:Map<number,string>){
- return rows.some(r=>!protectedRow(r)&&!r.manual_edit&&pageHashes.has(r.page_no)&&!rows.some(x=>x.page_no===r.page_no&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHashes.get(r.page_no)));
+ return [...pageHashes].some(([pageNo,pageHash])=>!rows.some(x=>x.page_no===pageNo&&(x.printed_scan??x.extraction_payload?.printed_scan)?.version===VERSION&&(x.printed_scan??x.extraction_payload?.printed_scan)?.page_text_sha256===pageHash));
 }

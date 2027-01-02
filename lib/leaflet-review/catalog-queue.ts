@@ -30,12 +30,12 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
     .eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake")
     .like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague());
   const pending=recovery?(recovery.source?base.eq("source_url",recovery.source):base).eq("id",recovery.id).eq("page_count",recovery.pages).eq("processing_status",recovery.status):base
-    .or("processing_status.eq.downloaded,and(processing_status.eq.processing,updated_at.lt."+stale+")"+(retailer!=="lidl"?",and(processing_status.eq.failed,updated_at.lt."+stale+",page_count.not.is.null)":""));
+    .or("processing_status.eq.downloaded,and(processing_status.eq.processing,updated_at.lt."+stale+")"+",and(processing_status.eq.failed,updated_at.lt."+stale+",page_count.not.is.null)");
   const {data:docs,error}=await pending.order("updated_at").limit(100);
   if(error) return ({ok:false,error:"lookup_failed"});
   // Backfilled editions can have a stale document counter. Inspect the relation.
   const data=docs?.find(row=>!!recovery || row.processing_status==="processing" ||
-    (retailer!=="lidl" || row.leaflet_item_candidates?.[0]?.count===0));
+    (row.processing_status==="failed" || retailer!=="lidl" || row.leaflet_item_candidates?.[0]?.count===0));
   if(!data) return ({ok:true,pending:false});
   const {data:claim,error:lockError}=await supabase.from("leaflet_documents")
     .update({processing_status:"processing",updated_at:new Date().toISOString()})
@@ -43,7 +43,7 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
     .select("id").maybeSingle();
   if(lockError) return ({ok:false,error:"claim_failed"});
   if(!claim) return ({ok:true,skipped:true});
-  const resumeIncomplete=!recovery&&retailer!=="lidl"&&data.processing_status==="failed"&&data.page_count!=null;
+  const resumeIncomplete=!recovery&&data.processing_status==="failed"&&data.page_count!=null;
   try{
     let actualSource=data.source_url;
     const bytes=await catalogBytes(retailer,data.source_url??"",async actual=>{
@@ -66,7 +66,7 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
 
 import {verifyPrintedEdition,needsPrintedVerification} from "./printed-validation";
 export async function verifyNextCatalog(supabase:NonNullable<ReturnType<typeof getSupabaseAdmin>>,retailer:CatalogRetailer,stop=Date.now()+240000){
-  if(retailer==="lidl"||retailer==="globus")return {ok:true,skipped:true,reason:"existing Lidl workflow or regional source"};
+  if(retailer==="globus")return {ok:true,skipped:true,reason:"regional source"};
   const {data:docs,error}=await supabase.from("leaflet_documents").select("id,retailer_id,valid_from,valid_to,page_count,source_url").eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake").like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague()).not("page_count","is",null).in("processing_status",["ready_for_review","failed","completed"]).order("valid_from",{ascending:true}).limit(12);
   if(error)return {ok:false,error:"verification_lookup_failed"};
   const results=[];
