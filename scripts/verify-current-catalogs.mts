@@ -17,6 +17,7 @@ const retailerFilter=process.env.CATALOG_RETAILERS?.split(",").map(x=>x.trim()).
 const fixtures=retailerFilter?.length?allFixtures.filter(x=>retailerFilter.includes(x.retailer_id)):allFixtures;
 const maxPages=Number(process.env.CATALOG_MAX_PAGES??0);
 let failedSources=0;
+let failedQuality=0;
 const allowed=new Set(["view.publitas.com","assets.leaflets.schwarz","files.rewe.co.at","www.rossmann.cz","gapi.globus.cz","liveecpaperdmp.blob.core.windows.net"]);
 const max=75*1024*1024;
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
@@ -52,14 +53,15 @@ try{
      if(w<=0||h<=0||w>1600||h>1600)continue;
      await rp.render({scale:Math.min(4.5,4600/Math.max(w,h)),render:async({width,height,data})=>{const canvas=createCanvas(width,height);image=canvas;const ctx=canvas.getContext("2d");const pix=ctx.createImageData(width,height);pix.data.set(data);ctx.putImageData(pix,0,0);return new Uint8Array([0]);}});
      if(image){const results=await verifyPennyRasterPage(image,w,h,blocks,worker);checked+=results.length;
-      for(const r of results.filter(x=>x.proof.pass)){passed++;console.log("CATALOG_PASS",JSON.stringify([f.id,p,pageHash,sha,r.block,r.ocr,r.proof.priceMode]));}
+      for(const r of results.filter(x=>x.proof.pass)){if(/^(?:polotovaru|pouze|zdarma|akce|sleva|výrobek|produkt)$/iu.test(r.block.name.trim())){failedQuality++;console.log("CATALOG_BAD_NAME",JSON.stringify([f.id,p,r.block.name]));continue;}passed++;console.log("CATALOG_PASS",JSON.stringify([f.id,p,pageHash,sha,r.block,r.ocr,r.proof.priceMode]));}
      }
     }finally{rp.close();}
    }
    console.log("CATALOG_DONE",JSON.stringify([f.id,f.retailer_id,pdf.numPages,found,checked,passed]));
+   if(process.env.CATALOG_STRICT==="1"&&passed===0){failedQuality++;console.log("CATALOG_NO_VERIFIED_PRODUCTS",JSON.stringify([f.id,f.retailer_id]));}
   }catch(e){failedSources++;console.log("CATALOG_ERROR",JSON.stringify([f.id,f.retailer_id,String(e instanceof Error?e.message:e)]));}
   finally{raster?.destroy();lib?.destroy();await pdf?.destroy();}
  }
 }finally{await worker.terminate();}
 
-if(process.env.CATALOG_STRICT==="1"&&(failedSources>0||fixtures.length===0))process.exitCode=1;
+if(process.env.CATALOG_STRICT==="1"&&(failedSources>0||failedQuality>0||fixtures.length===0))process.exitCode=1;
