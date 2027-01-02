@@ -16,6 +16,7 @@ const allFixtures=JSON.parse(await readFile(new URL("./current-catalog-fixtures.
 const retailerFilter=process.env.CATALOG_RETAILERS?.split(",").map(x=>x.trim()).filter(Boolean);
 const fixtures=retailerFilter?.length?allFixtures.filter(x=>retailerFilter.includes(x.retailer_id)):allFixtures;
 const maxPages=Number(process.env.CATALOG_MAX_PAGES??0);
+let failedSources=0;
 const allowed=new Set(["view.publitas.com","assets.leaflets.schwarz","files.rewe.co.at","www.rossmann.cz","gapi.globus.cz","liveecpaperdmp.blob.core.windows.net"]);
 const max=75*1024*1024;
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
@@ -56,7 +57,9 @@ try{
     }finally{rp.close();}
    }
    console.log("CATALOG_DONE",JSON.stringify([f.id,f.retailer_id,pdf.numPages,found,checked,passed]));
-  }catch(e){console.log("CATALOG_ERROR",JSON.stringify([f.id,f.retailer_id,String(e instanceof Error?e.message:e)]));}
+  }catch(e){failedSources++;console.log("CATALOG_ERROR",JSON.stringify([f.id,f.retailer_id,String(e instanceof Error?e.message:e)]));}
   finally{raster?.destroy();lib?.destroy();await pdf?.destroy();}
  }
 }finally{await worker.terminate();}
+
+if(process.env.CATALOG_STRICT==="1"&&(failedSources>0||fixtures.length===0))process.exitCode=1;
