@@ -66,7 +66,7 @@ export async function reviewNext(supabase:NonNullable<ReturnType<typeof getSupab
 
 import {verifyPrintedEdition,needsPrintedVerification} from "./printed-validation";
 export async function verifyNextCatalog(supabase:NonNullable<ReturnType<typeof getSupabaseAdmin>>,retailer:CatalogRetailer,stop=Date.now()+240000){
-  if(retailer==="lidl"||retailer==="globus")return {ok:true,skipped:true,reason:"existing Lidl workflow or regional source"};
+  if(retailer==="globus")return {ok:true,skipped:true,reason:"regional source"};
   const {data:docs,error}=await supabase.from("leaflet_documents").select("id,retailer_id,valid_from,valid_to,page_count,source_url").eq("retailer_id",retailer).eq("storage_bucket","leaflet-intake").like("storage_path",retailer+"/remote-catalog-%").gte("valid_to",todayPrague()).not("page_count","is",null).in("processing_status",["ready_for_review","failed","completed"]).order("valid_from",{ascending:true}).limit(12);
   if(error)return {ok:false,error:"verification_lookup_failed"};
   const results=[];
