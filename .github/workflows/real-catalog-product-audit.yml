@@ -1,0 +1,28 @@
+name: Real Kaufland PDF product verification smoke test
+on:
+  pull_request:
+    paths:
+      - 'lib/leaflet-review/**'
+      - 'scripts/verify-current-catalogs.mts'
+      - 'scripts/current-catalog-fixtures.json'
+      - '.github/workflows/real-catalog-product-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kaufland-original-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify real product OCR on first 2 pages of each Kaufland PDF
+        env:
+          CATALOG_RETAILERS: kaufland
+          CATALOG_MAX_PAGES: '2'
+          CATALOG_STRICT: '1'
+        run: node --experimental-strip-types scripts/verify-current-catalogs.mts
