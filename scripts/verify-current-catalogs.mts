@@ -12,7 +12,10 @@ import {mergeBlocks,otherPrintedBlocks} from "../lib/leaflet-review/printed-bloc
 import {extractLeafletCandidates} from "../lib/leaflet-review/extractor.ts";
 import {verifyPennyRasterPage} from "../lib/leaflet-review/printed-raster.ts";
 type Doc={id:string;retailer_id:string;source_url:string;page_count:number|null;valid_from:string;valid_to:string};
-const fixtures=JSON.parse(await readFile(new URL("./current-catalog-fixtures.json",import.meta.url),"utf8")) as Doc[];
+const allFixtures=JSON.parse(await readFile(new URL("./current-catalog-fixtures.json",import.meta.url),"utf8")) as Doc[];
+const retailerFilter=process.env.CATALOG_RETAILERS?.split(",").map(x=>x.trim()).filter(Boolean);
+const fixtures=retailerFilter?.length?allFixtures.filter(x=>retailerFilter.includes(x.retailer_id)):allFixtures;
+const maxPages=Number(process.env.CATALOG_MAX_PAGES??0);
 const allowed=new Set(["view.publitas.com","assets.leaflets.schwarz","files.rewe.co.at","www.rossmann.cz","gapi.globus.cz","liveecpaperdmp.blob.core.windows.net"]);
 const max=75*1024*1024;
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
@@ -37,7 +40,7 @@ try{
    const bytes=await original(f);const sha=hash(bytes);pdf=await getDocument({data:new Uint8Array(bytes),useSystemFonts:true}).promise;lib=await PDFiumLibrary.init();raster=await lib.loadDocument(bytes);
    if(pdf.numPages!==raster.getPageCount()||(f.page_count!=null&&pdf.numPages!==f.page_count))throw Error("page count changed");
    console.log("CATALOG_SOURCE",JSON.stringify([f.id,f.retailer_id,pdf.numPages,sha]));
-   for(let p=1;p<=pdf.numPages;p++){
+   for(let p=1;p<=pdf.numPages&&(maxPages<=0||p<=maxPages);p++){
     const page=await pdf.getPage(p);const {words,text}=textItemsToOcrWords((await page.getTextContent()).items);const pageHash=hash(text);
     const generic=extractLeafletCandidates(words,{pageNo:p,validFrom:f.valid_from,validTo:f.valid_to,retailer:f.retailer_id});
     const b=f.retailer_id==="penny"?findPennyProductBlocks(words):mergeBlocks(findRetailerPrintedBlocks(words),otherPrintedBlocks(generic,words));found+=b.length;
