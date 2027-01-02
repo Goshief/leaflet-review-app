@@ -6,7 +6,7 @@ import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
 const VERSION="printed-raster-v5";
-const eligible=new Set(["albert","billa","kaufland","penny","rossmann","tesco","teta"]);
+const eligible=new Set(["albert","billa","kaufland","lidl","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
 type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
 const sameAnchor=(row:any,b:RasterBlock,tolerance=.2)=>{const a=row.extraction_payload?.main_price;return !!a&&Math.abs(Number(a.x)-b.anchor.x)<tolerance&&Math.abs(Number(a.y)-b.anchor.y)<tolerance;};
