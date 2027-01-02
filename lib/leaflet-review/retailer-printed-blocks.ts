@@ -41,7 +41,7 @@ export function findRetailerPrintedBlocks(words:OcrWord[]):PennyPrintedBlock[]{
   if(candidates.length!==1)continue;
   const a=candidates[0]!,sale=num(a.text.replace(/^Kč\s*/,"").replace(/,-$/,".00"));
   const above:Line[]=[];let y=Math.max(p.y,u.y);
-  for(let i=0;i<5;i++){const near=ls.filter(l=>l!==p&&l!==u&&Math.abs(l.x-p.x)<=Math.max(5,l.h*.45)&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
+  for(let i=0;i<5;i++){const near=ls.filter(l=>l!==p&&l!==u&&(Math.abs(l.x-p.x)<=Math.max(12,l.h*1.5)||(l.x<=p.x+Math.max(20,p.h*3)&&l.right>=p.x-Math.max(20,p.h*3)))&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
    if(near.length!==1)break;const l=near[0]!;if(nonName.test(l.text)||condition.test(l.text)||pack.test(l.text)||!/[\p{L}]{3}/u.test(l.text))break;above.unshift(l);y=l.y;}
   if(!above.length)continue;
   const name=above.map(l=>l.text).join(" ").trim();
@@ -74,7 +74,7 @@ export function findKauflandRasterOnlyBlocks(words:OcrWord[],existing:PennyPrint
   const a=nearby[0]!,sale=num(a.text.replace(/^Kč\s*/,""));if(sale<=0||existing.some(b=>Math.abs(b.anchor.x-a.x)<.2&&Math.abs(b.anchor.y-a.y)<.2))continue;
   const above:Line[]=[];let y=p.y;
   for(let i=0;i<5;i++){
-   const near=ls.filter(l=>l!==p&&Math.abs(l.x-p.x)<=Math.max(5,l.h*.45)&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
+   const near=ls.filter(l=>l!==p&&(Math.abs(l.x-p.x)<=Math.max(12,l.h*1.5)||(l.x<=p.x+Math.max(20,p.h*3)&&l.right>=p.x-Math.max(20,p.h*3)))&&l.y-y>=Math.min(l.h,p.h)*.45&&l.y-y<=Math.max(l.h,p.h)*2.2);
    if(near.length!==1)break;
    const l=near[0]!;if(nonName.test(l.text)||condition.test(l.text)||pack.test(l.text)||!/[\p{L}]{3}/u.test(l.text))break;above.unshift(l);y=l.y;
   }
