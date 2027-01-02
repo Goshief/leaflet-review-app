@@ -14,10 +14,12 @@ const protectedRow=(r:any)=>r.status==="approved"||r.status==="rejected"||r.fiel
 const conditional=(r:any)=>r.loyalty_required===true||r.price_loyalty!=null||r.price_without_loyalty!=null||r.minimum_quantity!=null||r.promo_condition!=null||r.promo_label!=null||r.item_valid_from!=null||r.item_valid_to!=null;
 const literal=(b:PennyPrintedBlock)=>[b.name,b.detail.replace(/\s*\|\s*/g," ")].filter(Boolean).join(" ").replace(/\*+/g,"").replace(/\s{2,}/g," ").trim();
 const blockedLabel=/(?:max\.?|nákup\/den|klub|kartou|při koupi|zdarma|online|outlet)/iu;
+// A detached adjective or trailing ingredient is not a verified product title.
+const incompleteTitle=/^(?:polotovaru|zmrazeného|pouze|výrobku|produktu|balení|akce|sleva)$/iu;
 const normalize=(s:string)=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).sort().join(" ");
 const ev=(raw_text:string,bbox:PennyPrintedBlock["box"])=>({source:"pdf_text",raw_text,bbox});
 export function safePrintedBlock(b:RasterBlock,other:RasterBlock[]){
- return !b.warnings.length&&!blockedLabel.test(b.name+" "+b.detail)&&!other.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
+ return !b.warnings.length&&!incompleteTitle.test(b.name.trim())&&!blockedLabel.test(b.name+" "+b.detail)&&!other.some(x=>x!==b&&(Math.abs(x.anchor.x-b.anchor.x)>.2||Math.abs(x.anchor.y-b.anchor.y)>.2)&&x.anchor.x>=b.box.x&&x.anchor.x<=b.box.x+b.box.width&&x.anchor.y>=b.box.y&&x.anchor.y<=b.box.y+b.box.height);
 }
 export function candidatePatch(row:any,b:PennyPrintedBlock,doc:any,sourceSha:string,pageHash:string,ocr:unknown,priceMode:string){
  const name=literal(b);
