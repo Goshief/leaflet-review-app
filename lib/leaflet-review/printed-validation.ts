@@ -5,7 +5,7 @@ import {findRetailerPrintedBlocks,findKauflandRasterOnlyBlocks,type KauflandRast
 import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
-const VERSION="printed-raster-v5";
+const VERSION="printed-raster-v6";
 const eligible=new Set(["albert","billa","kaufland","lidl","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
 type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
