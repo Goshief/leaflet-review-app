@@ -5,7 +5,7 @@ import {findRetailerPrintedBlocks,findKauflandRasterOnlyBlocks,type KauflandRast
 import {verifyPennyRasterPage} from "./printed-raster";
 import {otherPrintedBlocks,mergeBlocks} from "./printed-block-import";
 import {extractLeafletCandidates} from "./extractor";
-const VERSION="printed-raster-v6";
+const VERSION="printed-raster-v7";
 const eligible=new Set(["albert","billa","kaufland","lidl","penny","rossmann","tesco","teta"]);
 const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
 type RasterBlock=PennyPrintedBlock|KauflandRasterOnlyBlock;
@@ -83,7 +83,7 @@ export async function verifyPrintedEdition(s:any,doc:any,bytes:Uint8Array,stop:n
  let worker:Awaited<ReturnType<typeof createWorker>>|undefined;
  try{
   if(textDoc.numPages!==doc.page_count||raster.getPageCount()!==doc.page_count)throw Error("verification edition changed");
-  for(const p of pages.sort((a:any,b:any)=>a.page_no-b.page_no)){
+  // Pages with candidate rows can persist a scan marker; process those first.\n  // Empty pages must not repeatedly consume the entire five-page budget.\n  const markable=(p:any)=>all.some((r:any)=>r.page_no===p.page_no&&!protectedRow(r));\n  for(const p of pages.sort((a:any,b:any)=>Number(markable(b))-Number(markable(a))||a.page_no-b.page_no)){
    if(done>=5||Date.now()>stop-15000)break;
    const pageNo=Number(p.page_no),page=await textDoc.getPage(pageNo);
    try{
